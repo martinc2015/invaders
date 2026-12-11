@@ -1,0 +1,228 @@
+extends Node2D
+## Original pixel craft, layered starfield and arena rendering.
+
+const Level = preload("res://level.gd")
+const INK := Color("#080b1c")
+const MINT := Color("#81fbd1")
+const CORAL := Color("#ff7996")
+const GOLD := Color("#ffd584")
+const ALIEN_COLORS := [Color("#ffae83"), Color("#f48ecb"), Color("#bf9bff"), Color("#77c9ff")]
+const PALETTE := {
+	"o": Color("#292345"), "w": Color("#f6f4ff"), "s": Color("#a5bce9"),
+	"b": Color("#558fd9"), "n": Color("#365181"), "c": Color("#88fff0"),
+	"t": Color("#46beb7"), "d": Color("#28656c"), "x": Color("#502553"),
+	"g": Color("#ffe0a9"), "p": Color("#d95d8e"),
+}
+
+var level: Level
+var opening := true
+var screen := Vector2(960, 660)
+var field_offset := Vector2.ZERO
+var field_scale := 1.0
+var elapsed := 0.0
+var stars: Array[Vector3] = []
+var ship_texture: ImageTexture
+var invader_texture: ImageTexture
+var command_texture: ImageTexture
+var star_glow: GradientTexture2D
+var sky: GradientTexture2D
+
+
+func _ready() -> void:
+	texture_filter = TEXTURE_FILTER_NEAREST
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 670031
+	for index in range(185):
+		stars.append(Vector3(rng.randf(), rng.randf(), float(index % 3)))
+	ship_texture = _sprite([
+		"..........ow", "..........ow", ".........ows", ".........osc",
+		"........owsc", "....o...owsb", "...ow..owsnb", "..ows.owssnb",
+		".owssowssntd", "owsbwwwsnbtd", "osnnbbnddtdo", "oonnbbooodoo",
+		"....odo...ot", "....ot.....c",
+	])
+	invader_texture = _sprite([
+		"...........o", "...o......ox", "..opoo..ooxg", ".oxggx..xgpg",
+		".oxgppoooppp", "oxwggppgpppp", "oxgpggggppcx", "oxppgggppwcx",
+		".oxxppppgxox", "..ooxpggpppx", "....ooxxxxpp", "......o..oxo",
+	])
+	command_texture = _sprite([
+		"......o....o", ".....ox...ox", "...ooxg..oxg", "..oxggpooxgg",
+		".oxgppgggpgp", "oxggpggggpxp", "opggpggpcwxp", "oxppgggpcwxp",
+		".oxxxppggpxp", "...ooxppgpxp", ".....oooxxxo", "......xx.o.o",
+	])
+	sky = _glow(Color("#243160"), INK, Vector2(0.75, 0.38))
+	star_glow = _glow(Color(0.38, 0.78, 0.98, 0.78), Color(0.10, 0.39, 0.95, 0.0), Vector2(0.5, 0.5))
+
+
+func _sprite(rows: Array[String]) -> ImageTexture:
+	var half_width := rows[0].length()
+	var image := Image.create(half_width * 2 - 1, rows.size(), false, Image.FORMAT_RGBA8)
+	for y in range(rows.size()):
+		for x in range(half_width):
+			var pixel: String = rows[y][x]
+			if pixel == ".":
+				continue
+			var color: Color = PALETTE[pixel]
+			image.set_pixel(x, y, color)
+			image.set_pixel(half_width * 2 - 2 - x, y, color)
+	return ImageTexture.create_from_image(image)
+
+
+func _glow(center: Color, edge: Color, origin: Vector2) -> GradientTexture2D:
+	var palette := Gradient.new()
+	palette.set_color(0, center)
+	palette.set_color(1, edge)
+	var texture := GradientTexture2D.new()
+	texture.gradient = palette
+	texture.width = 256
+	texture.height = 256
+	texture.fill = GradientTexture2D.FILL_RADIAL
+	texture.fill_from = origin
+	texture.fill_to = Vector2(0, 1) if origin.x > 0.6 else Vector2(1, 0.5)
+	return texture
+
+
+func _process(delta: float) -> void:
+	elapsed += delta
+	queue_redraw()
+
+
+func _draw() -> void:
+	draw_texture_rect(sky, Rect2(Vector2.ZERO, screen), false)
+	_draw_stars()
+	_draw_planet()
+	if opening:
+		_draw_cover()
+		return
+	if level == null:
+		return
+	draw_set_transform(field_offset, 0, Vector2.ONE * field_scale)
+	_draw_arena()
+	draw_set_transform(Vector2.ZERO)
+
+
+func _draw_stars() -> void:
+	for star in stars:
+		var depth := star.z + 1.0
+		var x := fposmod(star.x * screen.x + elapsed * depth * depth * 2.4, screen.x)
+		var y := fposmod(star.y * screen.y + elapsed * depth * 1.6, screen.y)
+		var tint := Color(0.62, 0.71, 1.0, 0.16 + depth * 0.17)
+		draw_circle(Vector2(x, y), depth * 0.52, tint)
+		if depth == 3.0:
+			draw_line(Vector2(x - 3, y), Vector2(x + 3, y), Color(0.55, 0.75, 1, 0.38), 1)
+
+
+func _draw_planet() -> void:
+	var radius := minf(screen.x, screen.y) * (0.34 if opening else 0.26)
+	var center := screen * (Vector2(0.77, 0.49) if opening else Vector2(0.86, 0.32))
+	center += Vector2(sin(elapsed * 0.24) * 13.0, 0.0)
+	var ring := Vector2(radius * 1.53, radius * 0.36)
+	_draw_ring(center, ring, PI, TAU, Color("#596da2"))
+	draw_texture_rect(star_glow, Rect2(center - Vector2.ONE * radius * 1.42, Vector2.ONE * radius * 2.84), false, Color(1, 1, 1, 0.41))
+	draw_circle(center, radius, Color("#182845"), true, -1.0, true)
+	draw_circle(center + Vector2(-radius * 0.08, radius * 0.06), radius * 0.89, Color("#141e3a"), true, -1.0, true)
+	draw_circle(center + Vector2(-radius * 0.20, radius * 0.10), radius * 0.73, Color("#10192f"), true, -1.0, true)
+	draw_arc(center, radius, -2.59, 0.37, 68, Color("#6089bc"), radius * 0.018, true)
+	draw_arc(center, radius - 5.0, -2.3, -0.15, 56, Color("#8cb4d4"), 1.5, true)
+	_draw_ring(center, ring, 0, PI, Color("#758fbd"))
+
+
+func _draw_ring(center: Vector2, ring: Vector2, start: float, stop: float, color: Color) -> void:
+	for offset in [0.0, 6.0, 11.0]:
+		var points := PackedVector2Array()
+		for index in range(49):
+			var angle := lerpf(start, stop, float(index) / 48)
+			var point := Vector2(cos(angle) * (ring.x + offset), sin(angle) * (ring.y + offset * 0.32))
+			points.append(center + point.rotated(-0.23))
+		draw_polyline(points, Color(color, 0.68 - offset * 0.032), 1.6, true)
+
+
+func _draw_cover() -> void:
+	var unit := minf(screen.x, screen.y)
+	var center := screen * Vector2(0.49, 0.48)
+	var bob := sin(elapsed * 2.1) * unit * 0.012
+	for index in range(4):
+		var side := -1.0 if index < 2 else 1.0
+		var rank := index % 2
+		var pos := center + Vector2(side * unit * (0.34 + rank * 0.09), unit * (-0.15 + rank * 0.15))
+		pos += Vector2(sin(elapsed * 1.4 + index) * 15, cos(elapsed * 2.0 + index * 1.8) * 9)
+		var tint: Color = ALIEN_COLORS[index]
+		var sprite_size := Vector2(1.0, 0.52) * unit * (0.16 - rank * 0.033)
+		_draw_craft(invader_texture, pos, sprite_size, tint, side * 0.13, 0.68)
+	var span := unit * 0.31
+	var hero := center + Vector2(0, bob)
+	draw_set_transform(hero, -0.09)
+	var exhaust := Vector2(0, span * 0.29)
+	for index in range(3):
+		var width := span * (0.20 - 0.05 * index)
+		var trail := Vector2(0, span * (0.4 + 0.10 * index) + sin(elapsed * 14) * 5)
+		draw_colored_polygon(PackedVector2Array([exhaust - Vector2(width, 0), exhaust + trail, exhaust + Vector2(width, 0)]),
+			[Color(0.31, 0.27, 0.90, 0.36), Color(0.36, 0.64, 0.98, 0.51), Color(0.55, 0.98, 0.91, 0.66)][index])
+	draw_set_transform(Vector2.ZERO)
+	_draw_craft(ship_texture, hero, Vector2(span, span * 0.59), Color.WHITE, -0.09, 0.68)
+
+
+func _draw_craft(texture: ImageTexture, center: Vector2, extent: Vector2, tint: Color, turn: float, aura: float) -> void:
+	draw_set_transform(center, turn)
+	draw_texture_rect(star_glow, Rect2(-extent, extent * 2.0), false, Color(tint, aura))
+	draw_texture_rect(texture, Rect2(-extent * 0.5, extent), false, tint)
+	draw_set_transform(Vector2.ZERO)
+
+
+func _draw_arena() -> void:
+	var zone := Rect2(Vector2.ZERO, Level.FIELD)
+	draw_rect(zone, Color(0.023, 0.035, 0.095, 0.67))
+	draw_rect(zone, Color("#53668f"), false, 1.5)
+	var defense := Level.DEFENSE
+	draw_rect(Rect2(0, defense, Level.FIELD.x, Level.FIELD.y - defense), Color(0.09, 0.15, 0.28, 0.5))
+	for x in range(16, int(Level.FIELD.x), 30):
+		draw_line(Vector2(x, defense), Vector2(x + 12, defense), Color("#55759d"), 2)
+	for corner in [Vector2.ZERO, Vector2(Level.FIELD.x, 0), Vector2(0, Level.FIELD.y), Level.FIELD]:
+		var inward := Vector2(1 if corner.x == 0 else -1, 1 if corner.y == 0 else -1)
+		draw_line(corner, corner + Vector2(inward.x * 21, 0), MINT, 3)
+		draw_line(corner, corner + Vector2(0, inward.y * 21), MINT, 3)
+	for alien in level.fleet:
+		var box: Rect2 = alien.rect
+		var tint: Color = ALIEN_COLORS[alien.row]
+		var sprite := command_texture if int(alien.row) < 2 else invader_texture
+		draw_texture_rect(sprite, box, false, tint)
+		var glint := 0.45 + sin(elapsed * 8 + float(alien.column)) * 0.22
+		draw_rect(Rect2(box.get_center() + Vector2(-3, 5), Vector2(6, 2)), Color(tint, glint))
+	for segment in level.shields:
+		var tile: Rect2 = segment.rect
+		draw_rect(tile, Color("#29758b"))
+		draw_rect(tile.grow(-1), Color("#43a6b2"))
+		draw_rect(Rect2(tile.position + Vector2(2, 2), Vector2(tile.size.x - 4, 3)), Color("#85dfdd"))
+		draw_line(tile.position + Vector2(2, 6), tile.end - Vector2(2, 2), Color("#67c7c8"), 1)
+	for shot in level.lasers:
+		_draw_laser(shot, MINT)
+	for shot in level.bombs:
+		_draw_laser(shot, CORAL)
+	if level.immunity <= 0.0 or fmod(level.immunity * 13, 2) < 1:
+		var tail := Rect2(level.ship.get_center() + Vector2(-18, 6), Vector2(36, 28))
+		draw_texture_rect(star_glow, tail, false, Color(0.64, 0.9, 1.0, 0.92))
+		draw_texture_rect(ship_texture, level.ship, false)
+	for burst in level.bursts:
+		_draw_burst(burst)
+
+
+func _draw_laser(shot: Rect2, tint: Color) -> void:
+	draw_rect(shot.grow(3), Color(tint, 0.20))
+	draw_rect(shot, tint)
+	draw_rect(shot.grow(-2), Color("#fff6e9"))
+
+
+func _draw_burst(burst: Dictionary) -> void:
+	var fade := 1.0 - float(burst.age) / Level.BLAST_TIME
+	var pos: Vector2 = burst.pos
+	var tint: Color = ALIEN_COLORS[burst.row]
+	var travel := (1.0 - fade) * 47.0
+	for index in range(12):
+		var angle := float(index) * TAU / 12.0 + float(burst.row) * 0.37
+		var pixel := pos + Vector2.from_angle(angle) * (7.0 + travel * (0.66 + float(index % 4) * 0.14))
+		var size := 3 + index % 4
+		draw_rect(Rect2(pixel, Vector2.ONE * size), Color(tint, fade))
+	draw_arc(pos, 7 + travel * 0.72, 0, TAU, 28, Color(tint, fade * 0.74), 2, true)
+	if fade > 0.63:
+		draw_rect(Rect2(pos - Vector2(10, 3), Vector2(20, 6)), Color("#fff5c9"))
+		draw_rect(Rect2(pos - Vector2(3, 10), Vector2(6, 20)), Color("#fff5c9"))

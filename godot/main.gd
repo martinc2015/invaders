@@ -1,0 +1,379 @@
+extends Control
+
+const Level = preload("res://level.gd")
+const Art = preload("res://art.gd")
+const Audio = preload("res://audio.gd")
+const WHITE := Color("#f5f4ff")
+const MUTED := Color("#c0c9e6")
+const MINT := Color("#8ff8d3")
+const GOLD := Color("#ffdb95")
+
+enum View { COVER, LIVE, PAUSED, RESULT }
+var view := View.COVER
+var level := Level.new()
+var art := Art.new()
+var audio := Audio.new()
+var held_keys := {}
+var held_touch := {}
+var held_mouse := {}
+var touch_buttons := {}
+
+var title: Label
+var subtitle: Label
+var hints: Label
+var footer: Label
+var hud: Label
+var play: Button
+var mute: Button
+var pause: Button
+var left: Button
+var right: Button
+var fire: Button
+var panel: Panel
+var result_title: Label
+var result_detail: Label
+var next: Button
+var web: JavaScriptObject
+var play_callback: JavaScriptObject
+
+
+func _ready() -> void:
+	if OS.has_feature("pc") and DisplayServer.get_name() != "headless":
+		get_window().mode = Window.MODE_FULLSCREEN
+	add_child(art)
+	add_child(audio)
+	art.level = level
+	level.player_fired.connect(audio.shot)
+	level.alien_destroyed.connect(audio.explosion)
+	level.player_hit.connect(audio.explosion)
+
+	title = _label("ÓRBITA CERO", 105, WHITE)
+	var title_font := FontVariation.new()
+	title_font.base_font = ThemeDB.fallback_font
+	title_font.variation_embolden = 1.25
+	title.add_theme_font_override("font", title_font)
+	title.add_theme_color_override("font_shadow_color", Color("#152041"))
+	title.add_theme_constant_override("shadow_offset_x", 3)
+	title.add_theme_constant_override("shadow_offset_y", 5)
+	subtitle = _label("Derribá la flota. Defendé la órbita.", 30, MINT)
+	hints = _label("Flechas o A/D  ·  ESPACIO para disparar  ·  P para pausar", 25, MUTED)
+	footer = _label("Versión local", 18, MUTED)
+	hud = _label("", 30, GOLD)
+	hud.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+
+	play = _button("JUGAR", 42, true)
+	play.pressed.connect(_start)
+	mute = _button("Sonido: sí", 23)
+	mute.pressed.connect(_toggle_audio)
+	pause = _button("Pausa", 23)
+	pause.pressed.connect(_toggle_pause)
+	left = _button("IZQ.", 29)
+	right = _button("DER.", 29)
+	fire = _button("DISPARAR", 28, true)
+	touch_buttons = { "left": left, "right": right, "fire": fire }
+	for action in touch_buttons:
+		var button: Button = touch_buttons[action]
+		button.focus_mode = Control.FOCUS_NONE
+		button.button_down.connect(_hold_mouse.bind(action, true))
+		button.button_up.connect(_hold_mouse.bind(action, false))
+
+	panel = Panel.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_theme_stylebox_override("panel", _style(Color("#141a35"), Color("#687bb8"), 16, 2))
+	add_child(panel)
+	result_title = _label("", 64, WHITE)
+	result_detail = _label("", 26, MUTED)
+	next = _button("Continuar", 28, true)
+	next.pressed.connect(_continue_or_restart)
+
+	_register_web()
+	footer.text = _build_text()
+	footer.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	footer.clip_text = true
+	resized.connect(_layout)
+	level.reset()
+	_show(View.COVER)
+	if web == null:
+		play.grab_focus()
+
+
+func _label(text_value: String, font_size: int, color: Color) -> Label:
+	var item := Label.new()
+	item.text = text_value
+	item.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	item.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	item.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	item.add_theme_color_override("font_color", color)
+	item.add_theme_font_size_override("font_size", font_size)
+	add_child(item)
+	return item
+
+
+func _style(fill: Color, edge: Color, radius: int, border: int) -> StyleBoxFlat:
+	var skin := StyleBoxFlat.new()
+	skin.bg_color = fill
+	skin.border_color = edge
+	skin.set_border_width_all(border)
+	skin.set_corner_radius_all(radius)
+	return skin
+
+
+func _button(text_value: String, font_size: int, accent := false) -> Button:
+	var item := Button.new()
+	item.text = text_value
+	item.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	item.add_theme_font_size_override("font_size", font_size)
+	item.add_theme_stylebox_override("normal", _style(MINT if accent else Color("#192743"), Color("#65d6bc") if accent else Color("#6679a6"), 8, 2))
+	item.add_theme_stylebox_override("hover", _style(Color("#baffeb") if accent else Color("#304a6b"), MINT, 8, 2))
+	item.add_theme_stylebox_override("pressed", _style(Color("#ffdd9b"), GOLD, 8, 2))
+	item.add_theme_stylebox_override("focus", _style(Color.TRANSPARENT, Color("#fff6da"), 8, 3))
+	item.add_theme_color_override("font_color", Color("#092b2c") if accent else WHITE)
+	item.add_theme_color_override("font_hover_color", Color("#092b2c") if accent else WHITE)
+	item.add_theme_color_override("font_pressed_color", Color("#19233a"))
+	item.add_theme_color_override("font_focus_color", Color("#092b2c") if accent else WHITE)
+	add_child(item)
+	return item
+
+
+func _place(item: Control, box: Rect2) -> void:
+	item.position = box.position
+	item.size = box.size
+
+
+func _layout() -> void:
+	if play == null or size.x <= 0.0 or size.y <= 0.0:
+		return
+	art.screen = size
+	var center := size.x * 0.5
+	var width := minf(980, size.x - 48)
+	var y := size.y
+	_place(title, Rect2(center - width * 0.5, y * 0.075, width, minf(132, y * 0.19)))
+	_place(subtitle, Rect2(center - width * 0.5, y * 0.25, width, 48))
+	_place(play, Rect2(center - 153, y * 0.715, 306, 80))
+	_place(hints, Rect2(center - width * 0.5, maxf(y * 0.85, play.position.y + 85), width, 48))
+	_place(footer, Rect2(17, y - 42, size.x - 34, 34))
+
+	var scale := minf((size.x - 42) / Level.FIELD.x, (y - 186) / Level.FIELD.y)
+	var field_size := Level.FIELD * scale
+	var top := maxf(78, (y - field_size.y - 37) * 0.5)
+	var x := center - field_size.x * 0.5
+	art.field_offset = Vector2(x, top)
+	art.field_scale = scale
+	var bar := top - 62 if view != View.COVER else maxf(14, y * 0.025)
+	_place(hud, Rect2(x, bar, field_size.x - 185, 54))
+	_place(mute, Rect2((size.x - 156) if view == View.COVER else (art.field_offset.x + field_size.x - 148), bar, 132, 49))
+	_place(pause, Rect2(art.field_offset.x + field_size.x - 265, bar, 105, 49))
+
+	var touch_y := minf(y - 96, top + field_size.y + 13)
+	_place(left, Rect2(x, touch_y, 130, 53))
+	_place(right, Rect2(x + 145, touch_y, 130, 53))
+	_place(fire, Rect2(art.field_offset.x + field_size.x - 193, touch_y, 193, 53))
+	if y > size.x * 1.12:
+		touch_y = minf(y - 176, top + field_size.y + 26)
+		_place(left, Rect2(x, touch_y, 157, 110))
+		_place(right, Rect2(x + 177, touch_y, 157, 110))
+		_place(fire, Rect2(art.field_offset.x + field_size.x - 235, touch_y, 235, 110))
+
+	var middle := top + field_size.y * 0.5
+	_place(panel, Rect2(center - 335, middle - 124, 670, 248))
+	_place(result_title, Rect2(center - 330, middle - 102, 660, 76))
+	_place(result_detail, Rect2(center - 324, middle - 20, 648, 48))
+	_place(next, Rect2(center - 150, middle + 48, 300, 61))
+	_sync_web_play()
+
+
+func _show(next_view: View) -> void:
+	view = next_view
+	_clear_input()
+	var cover := view == View.COVER
+	var overlay := view == View.PAUSED or view == View.RESULT
+	art.opening = cover
+	title.visible = cover
+	subtitle.visible = cover
+	play.visible = cover
+	hints.visible = cover
+	hud.visible = not cover
+	pause.visible = view == View.LIVE
+	left.visible = view == View.LIVE
+	right.visible = view == View.LIVE
+	fire.visible = view == View.LIVE
+	panel.visible = overlay
+	result_title.visible = overlay
+	result_detail.visible = overlay
+	next.visible = overlay
+	_update_hud()
+	_layout()
+	if overlay:
+		next.grab_focus()
+	elif view == View.LIVE:
+		get_viewport().gui_release_focus()
+
+
+func _start() -> void:
+	level.reset()
+	_show(View.LIVE)
+
+
+func _update_hud() -> void:
+	hud.text = "PUNTOS %06d     VIDAS %d" % [level.score, level.lives]
+
+
+func _toggle_audio() -> void:
+	audio.sound_on = not audio.sound_on
+	mute.text = "Sonido: sí" if audio.sound_on else "Sonido: no"
+	if not audio.sound_on:
+		audio.laser.stop()
+		audio.blast.stop()
+	if view == View.LIVE:
+		mute.release_focus()
+
+
+func _toggle_pause() -> void:
+	if view == View.PAUSED:
+		_show(View.LIVE)
+	elif view == View.LIVE:
+		result_title.text = "En pausa"
+		result_detail.text = "Pausaste la defensa."
+		next.text = "Continuar"
+		_show(View.PAUSED)
+
+
+func _continue_or_restart() -> void:
+	if view == View.PAUSED:
+		_show(View.LIVE)
+	elif view == View.RESULT:
+		_start()
+
+
+func _result() -> void:
+	var won := level.phase == Level.Phase.WON
+	result_title.text = "¡Victoria!" if won else "Fin de partida"
+	var outcome := "Derribaste toda la flota." if won else level.defeat
+	result_detail.text = "%s   Puntaje: %d" % [outcome, level.score]
+	next.text = "Volver a jugar"
+	_show(View.RESULT)
+
+
+func _hold_mouse(action: String, active: bool) -> void:
+	if active and view == View.LIVE:
+		held_mouse[action] = true
+		if action == "fire":
+			level.fire()
+	else:
+		held_mouse.erase(action)
+
+
+func _clear_input() -> void:
+	held_keys.clear()
+	held_touch.clear()
+	held_mouse.clear()
+
+
+func _held(action: String) -> bool:
+	return held_keys.values().has(action) or held_touch.values().has(action) or held_mouse.has(action)
+
+
+func _physics_process(delta: float) -> void:
+	if view != View.LIVE:
+		return
+	var move := float(int(_held("right")) - int(_held("left")))
+	level.step(delta, move, _held("fire"))
+	_update_hud()
+	if level.phase != Level.Phase.PLAYING:
+		_result()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_clear_input()
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		_touch(event)
+	if not event is InputEventKey:
+		return
+	var key: int = event.physical_keycode if event.physical_keycode else event.keycode
+	if OS.has_feature("pc") and event.pressed and not event.echo:
+		if key == KEY_F11 or (key == KEY_ESCAPE and get_window().mode == Window.MODE_FULLSCREEN):
+			get_window().mode = Window.MODE_WINDOWED if get_window().mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+			get_viewport().set_input_as_handled()
+			return
+	if key == KEY_P and event.pressed and not event.echo and (view == View.LIVE or view == View.PAUSED):
+		_toggle_pause()
+		get_viewport().set_input_as_handled()
+		return
+	if view == View.COVER and key == KEY_ENTER and event.pressed and not event.echo:
+		if web != null and web.invadersStartFromInput != null:
+			web.invadersStartFromInput()
+		else:
+			_start()
+		get_viewport().set_input_as_handled()
+		return
+	if view == View.RESULT and key == KEY_ENTER and event.pressed and not event.echo:
+		_start()
+		get_viewport().set_input_as_handled()
+		return
+	if view != View.LIVE:
+		return
+	var action: String = {KEY_LEFT: "left", KEY_A: "left", KEY_RIGHT: "right", KEY_D: "right", KEY_SPACE: "fire"}.get(key, "")
+	if action.is_empty():
+		return
+	if event.pressed:
+		held_keys[key] = action
+		if not event.echo and action == "fire":
+			level.fire()
+	else:
+		held_keys.erase(key)
+	get_viewport().set_input_as_handled()
+
+
+func _touch(event: InputEventScreenTouch) -> void:
+	if held_touch.has(event.index) and (not event.pressed or event.canceled):
+		held_touch.erase(event.index)
+		get_viewport().set_input_as_handled()
+	elif view == View.LIVE and event.pressed:
+		for action in touch_buttons:
+			var button: Button = touch_buttons[action]
+			if button.get_global_rect().has_point(event.position):
+				held_touch[event.index] = action
+				if action == "fire":
+					level.fire()
+				get_viewport().set_input_as_handled()
+				break
+
+
+func _register_web() -> void:
+	if not OS.has_feature("web"):
+		return
+	web = JavaScriptBridge.get_interface("window")
+	play_callback = JavaScriptBridge.create_callback(_play_from_web)
+	web.invadersPlay = play_callback
+
+
+func _play_from_web(_arguments: Array) -> void:
+	if view == View.COVER:
+		_start()
+
+
+func _sync_web_play() -> void:
+	if web == null or web.invadersSetPlayBounds == null:
+		return
+	var box := play.get_global_rect()
+	web.invadersSetPlayBounds(view == View.COVER, box.position.x / size.x, box.position.y / size.y,
+		box.size.x / size.x, box.size.y / size.y)
+
+
+func _build_text() -> String:
+	if web == null:
+		return "Versión local"
+	var version: Variant = web.invadersBuildVersion
+	var published: Variant = web.invadersPublishedText
+	var login: Variant = web.invadersCommitLogin
+	var parts := PackedStringArray(["Versión " + str(version) if version != null and str(version) != "" else "Versión local"])
+	if published != null and str(published) != "":
+		var location := "" if str(published).contains("Córdoba") else " · Córdoba AR"
+		parts.append("Publicado " + str(published) + location)
+	if login != null and str(login) != "":
+		parts.append("GitHub: " + str(login))
+	return " · ".join(parts)

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#080b1c">
+  <title>Órbita Cero</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body, #stage { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #080b1c; }
+    #stage { position: relative; isolation: isolate; }
+    #canvas { position: absolute; inset: 0; z-index: 0 !important; display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
+    #canvas:focus-visible { outline: 2px solid #8ff8d3; outline-offset: -2px; }
+    #play { position: absolute; z-index: 2; pointer-events: auto; padding: 0; border: 0; border-radius: .4rem;
+      background: transparent; color: transparent; cursor: pointer; touch-action: manipulation; }
+    #play:focus-visible { outline: 3px solid #fff6da; outline-offset: 3px; }
+    #status { position: absolute; inset: 0; z-index: 3; pointer-events: none; display: grid; place-items: center; margin: 0; padding: 1.5rem;
+      color: #f5f4ff; background: #080b1c; text-align: center; font: 600 1rem system-ui, sans-serif; }
+    [hidden] { display: none !important; }
+  </style>
+  $GODOT_HEAD_INCLUDE
+</head>
+<body>
+  <main id="stage">
+    <canvas id="canvas" tabindex="0" aria-label="Órbita Cero. Flechas o A y D para moverte. Espacio para disparar. P para pausar.">
+      El juego necesita un navegador con Canvas, WebGL 2 y WebAssembly.
+    </canvas>
+    <button id="play" type="button" hidden>JUGAR</button>
+    <p id="status" role="status">Cargando Órbita Cero…</p>
+  </main>
+
+  <script src="$GODOT_URL"></script>
+  <!-- INVADERS_BUILD_METADATA -->
+  <script>
+    const stage = document.querySelector("#stage");
+    const canvas = document.querySelector("#canvas");
+    const play = document.querySelector("#play");
+    const status = document.querySelector("#status");
+
+    window.invadersSetPlayBounds = (visible, x, y, width, height) => {
+      play.style.left = (x * 100) + "%";
+      play.style.top = (y * 100) + "%";
+      play.style.width = (width * 100) + "%";
+      play.style.height = (height * 100) + "%";
+      const show = visible && typeof window.invadersPlay === "function";
+      const firstAppearance = play.hidden && show;
+      play.hidden = !show;
+      if (firstAppearance) {
+        status.hidden = true;
+        if (document.activeElement === document.body) play.focus({ preventScroll: true });
+      }
+    };
+
+    window.invadersStartFromInput = () => {
+      if (typeof window.invadersPlay !== "function" || play.hidden) return;
+      const request = stage.requestFullscreen || stage.webkitRequestFullscreen;
+      if (!document.fullscreenElement && !document.webkitFullscreenElement && request) {
+        try {
+          const transition = request.call(stage);
+          if (transition && typeof transition.catch === "function") transition.catch(() => {});
+        } catch (_) {
+          // A browser without fullscreen still plays in the full window.
+        }
+      }
+      window.invadersPlay();
+      canvas.focus({ preventScroll: true });
+    };
+
+    play.addEventListener("click", window.invadersStartFromInput);
+
+    const config = $GODOT_CONFIG;
+    config.canvas = canvas;
+    const engine = new Engine(config);
+    engine.startGame({
+      onProgress(received, total) {
+        if (total > 0 && received < total) {
+          status.textContent = "Cargando Órbita Cero… " + Math.round(received * 100 / total) + "%";
+        }
+      }
+    }).catch(() => {
+      status.hidden = false;
+      status.textContent = "No se pudo cargar Órbita Cero. Verificá que el navegador tenga WebGL 2 activado.";
+    });
+  </script>
+</body>
+</html>

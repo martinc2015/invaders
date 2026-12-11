@@ -49,12 +49,13 @@ def stamp(html, version, now, author=""):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--input", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     if args.output.resolve() == ROOT:
         raise ValueError("Use a separate output directory")
     args.output.mkdir(parents=True, exist_ok=True)
-    source = (ROOT / "index.html").read_text(encoding="utf-8")
+    source = args.input.read_text(encoding="utf-8")
     version = version_for(count_releases())
     now = datetime.now(CORDOBA)
     out = stamp(source, version, now, os.environ.get("INVADERS_COMMIT_LOGIN", ""))

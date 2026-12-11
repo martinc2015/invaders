@@ -1,24 +1,41 @@
 # Órbita Cero
 
-Arcade espacial en español de un solo nivel. Empezás con tres vidas. La flota se mueve de lado a lado, baja cada vez que rebota y te dispara.
+[Jugar en el navegador](https://martinc2015.github.io/invaders/)
 
-## Cómo jugar
+Arcade espacial de un solo nivel hecho en Godot 4 con el renderer Compatibility. La presentación animada abre en pantalla completa en escritorio. Elegí **JUGAR** para defender la órbita con tres vidas.
 
-Abrí el archivo [index.html](index.html) del repositorio en un navegador y elegí **Jugar**. El juego funciona sin conexión, sin servidor y sin instalar nada.
-
-Elegí **Pantalla completa** para ampliar el tablero durante la partida. Usá **Salir de pantalla completa** o Esc para volver a la ventana. En pantalla completa, P o el botón **Pausa** detienen la partida.
-
-Podés entrar al **Nivel 1** desde **Niveles**. Usá las flechas o Tab para recorrer el menú y Enter para elegir una opción, o tocala directamente.
-
-**Sonido** activa o silencia los efectos de disparo y explosión. El audio se habilita al elegir **Jugar** o **Nivel 1** si el navegador lo admite.
+La flota avanza de lado a lado, baja al rebotar y contraataca. Cada impacto rompe un segmento de uno de los dos escudos, sea tuyo o de la flota. Derribá todas las naves para ganar. Si la flota cruza la línea de defensa o perdés tus tres vidas, podés volver a intentar el nivel.
 
 | Acción | Teclado | Pantalla táctil |
 | --- | --- | --- |
-| Mover la nave | ← / → o A / D | Mantené ◀ o ▶ |
-| Disparar | Espacio | Mantené **Disparar** |
-| Pausar o continuar | P o Esc | Tocá **Pausa** o **Continuar** |
-| Empezar otra partida | Enter al terminar o **Volver a jugar** | Tocá **Volver a jugar** |
+| Mover la nave | Flechas o A / D | Mantené **IZQ.** o **DER.** |
+| Disparar | Espacio | Mantené **DISPARAR** |
+| Pausar | P | Tocá **Pausa** |
+| Silenciar los efectos | **Sonido** | Tocá **Sonido** |
+| Volver a jugar | Enter o **Volver a jugar** | Tocá **Volver a jugar** |
+| Cambiar pantalla completa en escritorio | F11 para alternar · Esc para salir | |
 
-Podés moverte y disparar al mismo tiempo. Los dos escudos frenan tanto tus disparos como los de la flota. Cada impacto rompe un segmento y los siguientes disparos pueden pasar por las brechas.
+## Ejecutar y probar
 
-Ganás al derribar todas las naves. Perdés si se te acaban las vidas o si la flota cruza la línea de defensa. Después de ganar o perder, elegí **Volver a jugar** para reiniciar el nivel con tres vidas y los escudos enteros.
+Abrí godot/project.godot con Godot 4 y ejecutá el proyecto con F5. Desde la raíz también podés usar estos comandos.
+
+~~~sh
+godot --path godot
+godot --headless --path godot --script tests/smoke.gd
+~~~
+
+## Exportar para navegador
+
+Con la plantilla Web de tu versión de Godot instalada, usá el preset **Web**. La exportación usa WebAssembly, WebGL 2 y un solo hilo. Serví la carpeta exportada por HTTP.
+
+~~~sh
+mkdir -p web
+godot --headless --path godot --export-release Web ../web/index.html
+python -m http.server --directory web 8000
+~~~
+
+Abrí http://localhost:8000. El juego ocupa toda la ventana desde la presentación y solicita pantalla completa al elegir **JUGAR**. Si el navegador la rechaza, la partida empieza en la ventana. Salir de pantalla completa conserva la partida.
+
+El shell godot/web_shell.html incluye la marca de despliegue INVADERS_BUILD_METADATA. El pie lee window.invadersBuildVersion, window.invadersPublishedText y window.invadersCommitLogin cuando están disponibles.
+
+GitHub Actions exporta el proyecto y actualiza la versión con cada publicación de `main`. El HTML anterior queda en el historial de Git.

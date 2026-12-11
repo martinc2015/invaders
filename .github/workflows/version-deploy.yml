@@ -16,9 +16,13 @@ jobs:
   build:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       pages: read
+    env:
+      GODOT_VERSION: 4.7.2
+      XDG_DATA_HOME: ${{ runner.temp }}/invaders-godot-data
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,12 +30,48 @@ jobs:
           persist-credentials: false
       - name: Probar el versionado
         run: python3 -B -m unittest discover -s scripts -p 'test_*.py'
+      - name: Restaurar Godot y la plantilla Web
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/invaders-engine
+            ${{ runner.temp }}/invaders-godot-data/godot/export_templates
+          key: invaders-godot-${{ env.GODOT_VERSION }}-linux-web-nothreads
+      - name: Descargar Godot y la plantilla oficial
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          engine="$RUNNER_TEMP/invaders-engine"
+          templates="$XDG_DATA_HOME/godot/export_templates/$GODOT_VERSION.stable"
+          base="https://github.com/godotengine/godot-builds/releases/download/$GODOT_VERSION-stable"
+          mkdir -p "$engine" "$templates"
+          curl -fsSL --retry 3 "$base/Godot_v$GODOT_VERSION-stable_linux.x86_64.zip" -o "$RUNNER_TEMP/godot.zip"
+          printf '%s  %s\n' cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4 "$RUNNER_TEMP/godot.zip" | sha256sum -c -
+          unzip -p "$RUNNER_TEMP/godot.zip" "Godot_v$GODOT_VERSION-stable_linux.x86_64" > "$engine/godot"
+          chmod +x "$engine/godot"
+          curl -fsSL --retry 3 "$base/Godot_v$GODOT_VERSION-stable_export_templates.tpz" -o "$RUNNER_TEMP/templates.tpz"
+          printf '%s  %s\n' f298490b8d44d934be425a5a65a51bf15f422428b229a06a6e11d9ffea248011 "$RUNNER_TEMP/templates.tpz" | sha256sum -c -
+          unzip -j "$RUNNER_TEMP/templates.tpz" 'templates/web_nothreads_release.zip' -d "$templates"
+          rm "$RUNNER_TEMP/godot.zip" "$RUNNER_TEMP/templates.tpz"
+      - name: Importar y exportar el juego
+        shell: bash
+        run: |
+          engine="$RUNNER_TEMP/invaders-engine/godot"
+          mkdir -p "$RUNNER_TEMP/invaders-pages"
+          "$engine" --version
+          "$engine" --headless --path godot --editor --import --quit
+          "$engine" --headless --path godot -s res://tests/smoke.gd
+          "$engine" --headless --path godot --export-release Web "$RUNNER_TEMP/invaders-pages/index.html"
+          test -s "$RUNNER_TEMP/invaders-pages/index.wasm"
+          test -s "$RUNNER_TEMP/invaders-pages/index.pck"
       - name: Preparar el HTML con versión
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          out="$RUNNER_TEMP/invaders-pages"
           INVADERS_COMMIT_LOGIN="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq '.author.login // empty' || true)" \
-            python3 -B scripts/stamp_version.py --output "$RUNNER_TEMP/invaders-pages"
+            python3 -B scripts/stamp_version.py --input "$out/index.html" --output "$out"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:

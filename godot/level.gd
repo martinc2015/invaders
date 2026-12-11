@@ -1,0 +1,198 @@
+extends RefCounted
+## The level runs independently of rendering, input devices, and audio.
+
+signal player_fired
+signal alien_destroyed
+signal player_hit
+
+const FIELD := Vector2(960, 520)
+const DEFENSE := 450.0
+const FLEET_SIZE := 28
+const BLAST_TIME := 0.32
+const SHIP_SIZE := Vector2(52, 29)
+const SHIELD_PATTERN := ["..###..", ".#####.", "#######", "##...##"]
+
+enum Phase { PLAYING, WON, LOST }
+var phase := Phase.PLAYING
+var score := 0
+var lives := 3
+var defeat := ""
+var ship := Rect2()
+var fleet: Array[Dictionary] = []
+var shields: Array[Dictionary] = []
+var lasers: Array[Rect2] = []
+var bombs: Array[Rect2] = []
+var bursts: Array[Dictionary] = []
+var direction := 1
+var immunity := 0.0
+var laser_delay := 0.0
+var bomb_delay := 0.0
+var rng := RandomNumberGenerator.new()
+
+
+func reset() -> void:
+	phase = Phase.PLAYING
+	score = 0
+	lives = 3
+	defeat = ""
+	ship = Rect2(Vector2((FIELD.x - SHIP_SIZE.x) * 0.5, 472), SHIP_SIZE)
+	fleet.clear()
+	shields.clear()
+	lasers.clear()
+	bombs.clear()
+	bursts.clear()
+	direction = 1
+	immunity = 0.0
+	laser_delay = 0.0
+	bomb_delay = 1.2
+	for row in range(4):
+		for column in range(7):
+			fleet.append({
+				"rect": Rect2(143 + column * 101, 48 + row * 54, 49, 30),
+				"row": row,
+				"column": column,
+			})
+	for left in [196, 631]:
+		for row in range(SHIELD_PATTERN.size()):
+			for column in range(7):
+				if SHIELD_PATTERN[row][column] == "#":
+					shields.append({"rect": Rect2(left + column * 19, 370 + row * 18, 19, 18)})
+
+
+func fire() -> void:
+	if phase != Phase.PLAYING or laser_delay > 0.0 or fleet.is_empty():
+		return
+	lasers.append(Rect2(ship.get_center().x - 3, ship.position.y - 17, 6, 17))
+	laser_delay = 0.185
+	player_fired.emit()
+
+
+func step(delta: float, move: float, firing: bool) -> void:
+	if phase != Phase.PLAYING:
+		return
+	for index in range(bursts.size() - 1, -1, -1):
+		bursts[index].age += delta
+		if bursts[index].age >= BLAST_TIME:
+			bursts.remove_at(index)
+	if fleet.is_empty():
+		if bursts.is_empty():
+			phase = Phase.WON
+		return
+
+	ship.position.x = clampf(ship.position.x + move * 445.0 * delta, 20, FIELD.x - SHIP_SIZE.x - 20)
+	immunity = maxf(0, immunity - delta)
+	laser_delay -= delta
+	if firing:
+		fire()
+
+	_move_fleet(delta)
+	_advance_lasers(delta)
+	if fleet.is_empty():
+		lasers.clear()
+		bombs.clear()
+		return
+	for alien in fleet:
+		if alien.rect.end.y >= DEFENSE:
+			_lose("La flota cruzó la línea de defensa.")
+			return
+
+	_fleet_fire(delta)
+	_advance_bombs(delta)
+
+
+func _move_fleet(delta: float) -> void:
+	var stride := direction * (55.0 + (FLEET_SIZE - fleet.size()) * 3.2) * delta
+	var bounce := false
+	for alien in fleet:
+		if alien.rect.position.x + stride < 22 or alien.rect.end.x + stride > FIELD.x - 22:
+			bounce = true
+			break
+	if bounce:
+		direction *= -1
+	var shift := Vector2(0, 19) if bounce else Vector2(stride, 0)
+	for alien in fleet:
+		alien.rect.position += shift
+
+
+func _fleet_fire(delta: float) -> void:
+	bomb_delay -= delta
+	if bomb_delay > 0.0:
+		return
+	var front := {}
+	for alien in fleet:
+		front[alien.column] = alien.rect
+	var shooters := front.values()
+	var source: Rect2 = shooters[rng.randi_range(0, shooters.size() - 1)]
+	bombs.append(Rect2(source.get_center().x - 4, source.end.y, 8, 15))
+	bomb_delay = rng.randf_range(1.0, 1.27)
+
+
+func _first_impact(shot: Rect2, travel: float, targets: Array[Dictionary]) -> Dictionary:
+	var path := shot.merge(Rect2(shot.position + Vector2(0, travel), shot.size))
+	var nearest := {}
+	var gap := INF
+	for target in targets:
+		var box: Rect2 = target.rect
+		if path.intersects(box):
+			var distance := box.position.y - shot.end.y if travel > 0 else shot.position.y - box.end.y
+			distance = maxf(0, distance)
+			if distance < gap:
+				gap = distance
+				nearest = target
+	return nearest
+
+
+func _advance_lasers(delta: float) -> void:
+	var travel := -655.0 * delta
+	for index in range(lasers.size() - 1, -1, -1):
+		var shot := lasers[index]
+		var targets := shields.duplicate()
+		targets.append_array(fleet)
+		var hit := _first_impact(shot, travel, targets)
+		shot.position.y += travel
+		if hit.is_empty():
+			if shot.end.y < 0:
+				lasers.remove_at(index)
+			else:
+				lasers[index] = shot
+			continue
+		lasers.remove_at(index)
+		if not hit.has("row"):
+			shields.erase(hit)
+			continue
+		fleet.erase(hit)
+		score += (4 - int(hit.row)) * 10
+		bursts.append({"pos": hit.rect.get_center(), "age": 0.0, "row": hit.row})
+		alien_destroyed.emit()
+
+
+func _advance_bombs(delta: float) -> void:
+	var travel := 220.0 * delta
+	for index in range(bombs.size() - 1, -1, -1):
+		var shot := bombs[index]
+		var targets := shields.duplicate()
+		if immunity <= 0.0:
+			targets.append({"rect": ship, "player": true})
+		var hit := _first_impact(shot, travel, targets)
+		shot.position.y += travel
+		if hit.is_empty():
+			if shot.position.y > FIELD.y:
+				bombs.remove_at(index)
+			else:
+				bombs[index] = shot
+			continue
+		bombs.remove_at(index)
+		if not hit.has("player"):
+			shields.erase(hit)
+			continue
+		lives -= 1
+		immunity = 1.35
+		player_hit.emit()
+		if lives <= 0:
+			_lose("Te quedaste sin vidas.")
+			return
+
+
+func _lose(reason: String) -> void:
+	defeat = reason
+	phase = Phase.LOST
