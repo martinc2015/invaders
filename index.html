@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101321">
+  <title>Órbita Cero</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --page: #101321;
+      --panel: #171c2f;
+      --line: #38425c;
+      --ink: #f2f1ff;
+      --muted: #b2bbd4;
+      --mint: #8df5d1;
+      --gold: #ffdb88;
+      --lavender: #c7afff;
+      font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--page); color: var(--ink); }
+    main { width: min(100% - 2rem, 43rem); margin: 1.25rem auto; }
+    h1 { margin: 0 0 .75rem; font-size: clamp(1.9rem, 6vw, 3.5rem); letter-spacing: -.055em; line-height: 1; }
+    h1 span { color: var(--mint); }
+
+    .scoreboard { display: grid; grid-template-columns: repeat(3, 1fr) auto; align-items: center; gap: .45rem; margin-bottom: .6rem; }
+    .stat { display: grid; gap: .2rem; min-width: 0; }
+    .stat span { color: var(--muted); font-size: clamp(.65rem, 2.3vw, .8rem); text-transform: uppercase; letter-spacing: .08em; }
+    .stat strong { color: var(--gold); font-size: clamp(1rem, 4vw, 1.35rem); }
+    .screen { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: .75rem; background: #0b0e1a; }
+    canvas { display: block; width: 100%; height: auto; }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: .85rem;
+      background: #080b16a8;
+      text-align: center;
+    }
+
+    .message { width: min(100%, 23rem); padding: clamp(.7rem, 4vw, 1.65rem); border: 1px solid var(--line); border-radius: .55rem; background: #111729f5; }
+    .message h2 { margin: 0; font-size: clamp(1.05rem, 4.5vw, 1.65rem); }
+    .message p { margin: .65rem 0 1rem; color: var(--muted); font-size: clamp(.78rem, 2.9vw, .95rem); line-height: 1.4; }
+
+    button {
+      min-height: 2.75rem;
+      padding: .4rem .8rem;
+      border: 1px solid var(--line);
+      border-radius: .45rem;
+      background: var(--panel);
+      color: var(--ink);
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+    button:disabled { opacity: .5; cursor: default; }
+    button:not(:disabled):hover { border-color: var(--mint); }
+    .primary { background: var(--mint); color: #102820; border-color: var(--mint); }
+    .controls { display: grid; grid-template-columns: 1fr 1fr 2fr; gap: .5rem; margin-top: .65rem; }
+    .controls button { min-width: 0; min-height: 3.25rem; touch-action: none; user-select: none; }
+    .controls button[data-action="fire"] { color: var(--mint); }
+    .controls button.held { background: var(--lavender); color: #15112b; }
+    .keyboard { margin: .65rem 0 0; color: var(--muted); font-size: .79rem; line-height: 1.5; }
+
+    @media (max-width: 400px) {
+      main { width: calc(100% - 1.25rem); margin-top: .8rem; }
+      #pause { padding-inline: .5rem; font-size: .75rem; }
+    }
+
+    @media (orientation: landscape) and (max-height: 580px) {
+      main { width: min(100% - 1.25rem, max(16rem, calc((100dvh - 9.1rem) * 4 / 3))); margin-block: .35rem; }
+      h1 { font-size: 1.45rem; margin-bottom: .35rem; }
+      .controls button { min-height: 2.75rem; }
+      .keyboard { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Órbita <span>Cero</span></h1>
+
+    <div class="scoreboard">
+      <div class="stat"><span>Puntos</span><strong id="score">000000</strong></div>
+      <div class="stat"><span>Vidas</span><strong id="lives">3</strong></div>
+      <div class="stat"><span>Oleada</span><strong id="wave">1</strong></div>
+      <button id="pause" type="button" disabled>Pausa</button>
+    </div>
+
+    <div class="screen">
+      <canvas id="field" width="640" height="480" tabindex="-1" aria-label="Campo de juego de Órbita Cero">
+        Este juego necesita un navegador con soporte para Canvas.
+      </canvas>
+      <div class="overlay" id="overlay">
+        <section class="message" aria-labelledby="message-title">
+          <h2 id="message-title" aria-live="polite">Defendé la órbita</h2>
+          <p id="message-text">Derribá la flota antes de que cruce la línea de defensa.</p>
+          <button class="primary" id="play" type="button">Jugar</button>
+        </section>
+      </div>
+    </div>
+
+    <div class="controls" role="group" aria-label="Controles de juego">
+      <button type="button" data-action="left" aria-label="Mover a la izquierda" disabled>◀</button>
+      <button type="button" data-action="right" aria-label="Mover a la derecha" disabled>▶</button>
+      <button type="button" data-action="fire" disabled>Disparar</button>
+    </div>
+    <p class="keyboard">← / → o A / D para moverte · Espacio para disparar · P o Esc para pausar</p>
+  </main>
+
+  <script>
+    "use strict";
+
+    const field = document.querySelector("#field");
+    const ctx = field.getContext("2d");
+    const width = field.width;
+    const height = field.height;
+    const defenseLine = 405;
+    const columns = 7;
+    const rows = 4;
+    const ship = { x: 0, y: 433, w: 34, h: 22 };
+    const scoreDisplay = document.querySelector("#score");
+    const livesDisplay = document.querySelector("#lives");
+    const waveDisplay = document.querySelector("#wave");
+    const overlay = document.querySelector("#overlay");
+    const messageTitle = document.querySelector("#message-title");
+    const messageText = document.querySelector("#message-text");
+    const playButton = document.querySelector("#play");
+    const pauseButton = document.querySelector("#pause");
+    const controlButtons = [...document.querySelectorAll("[data-action]")];
+
+    const colors = ["#ffdb88", "#f4a8d1", "#c7afff", "#82c9ff"];
+    const movementKeys = {
+      ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right", Space: "fire"
+    };
+    const pressedKeys = new Map();
+    const pointers = new Map();
+    const stars = Array.from({ length: 92 }, (_, index) => ({
+      x: (index * 173 + index * index * 11) % width,
+      y: (index * 61 + index * index * 13) % height,
+      size: index % 9 === 0 ? 2 : 1,
+      color: index % 4 === 0 ? "#56658f" : "#2b3654"
+    }));
+
+    let mode = "ready";
+    let score = 0;
+    let lives = 3;
+    let wave = 1;
+    let invaders = [];
+    let shots = [];
+    let enemyShots = [];
+    let direction = 1;
+    let cooldown = 0;
+    let enemyCooldown = 0;
+    let shield = 0;
+    let waveDelay = 0;
+
+    function updateHud() {
+      scoreDisplay.textContent = String(score).padStart(6, "0");
+      livesDisplay.textContent = lives;
+      waveDisplay.textContent = wave;
+    }
+
+    function clearInputs() {
+      pressedKeys.clear();
+      pointers.clear();
+      controlButtons.forEach(button => button.classList.remove("held"));
+    }
+
+    function setMode(next) {
+      mode = next;
+      clearInputs();
+      overlay.hidden = next === "playing";
+      pauseButton.disabled = next === "ready" || next === "over";
+      pauseButton.textContent = next === "paused" ? "Seguir" : "Pausa";
+      controlButtons.forEach(button => { button.disabled = next !== "playing"; });
+      if (next === "playing") field.focus({ preventScroll: true });
+      if (next === "paused" || next === "over") playButton.focus({ preventScroll: true });
+    }
+
+    function startWave() {
+      invaders = [];
+      for (let row = 0; row < rows; row++) {
+        for (let column = 0; column < columns; column++) {
+          invaders.push({ x: 90 + column * 57, y: 54 + row * 37, w: 32, h: 21, row, column });
+        }
+      }
+
+      direction = 1;
+      shots = [];
+      enemyShots = [];
+      enemyCooldown = 1.15;
+      waveDelay = 0;
+    }
+
+    function startGame() {
+      score = 0;
+      lives = 3;
+      wave = 1;
+      shield = 0;
+      cooldown = 0;
+      ship.x = (width - ship.w) / 2;
+      startWave();
+      updateHud();
+      setMode("playing");
+    }
+
+    function pauseGame() {
+      messageTitle.textContent = "En pausa";
+      messageText.textContent = "La partida está lista para seguir.";
+      playButton.textContent = "Continuar";
+      setMode("paused");
+    }
+
+    function endGame(reason) {
+      messageTitle.textContent = "Fin de partida";
+      messageText.textContent = reason + " Puntaje final: " + score + ".";
+      playButton.textContent = "Volver a jugar";
+      setMode("over");
+    }
+
+    function togglePause() {
+      if (mode === "playing") pauseGame();
+      else if (mode === "paused") setMode("playing");
+    }
+
+    playButton.addEventListener("click", () => {
+      if (mode === "paused") setMode("playing");
+      else startGame();
+    });
+    pauseButton.addEventListener("click", togglePause);
+
+    window.addEventListener("keydown", event => {
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+
+      if (event.code === "Escape" || event.code === "KeyP") {
+        if (mode === "playing" || mode === "paused") {
+          event.preventDefault();
+          if (!event.repeat) togglePause();
+        }
+        return;
+      }
+
+      if (event.code === "Enter" && mode !== "playing" && !(event.target instanceof HTMLButtonElement)) {
+        event.preventDefault();
+        if (!event.repeat) playButton.click();
+        return;
+      }
+
+      if (mode !== "playing") return;
+      const targetButton = event.target instanceof HTMLButtonElement ? event.target : null;
+      const activatesButton = targetButton && (event.code === "Space" || event.code === "Enter");
+      const action = activatesButton ? targetButton.dataset.action : movementKeys[event.code];
+      if (action) {
+        event.preventDefault();
+        pressedKeys.set(event.code, action);
+        if (action === "fire" && !event.repeat) fireShot();
+      }
+    });
+
+    window.addEventListener("keyup", event => { pressedKeys.delete(event.code); });
+    window.addEventListener("blur", clearInputs);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden && mode === "playing") pauseGame();
+    });
+
+    for (const button of controlButtons) {
+      button.addEventListener("pointerdown", event => {
+        if (mode !== "playing" || event.button !== 0) return;
+        event.preventDefault();
+        button.setPointerCapture(event.pointerId);
+        pointers.set(event.pointerId, button);
+        button.classList.add("held");
+        if (button.dataset.action === "fire") fireShot();
+      });
+
+      for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+        button.addEventListener(type, event => {
+          pointers.delete(event.pointerId);
+          button.classList.toggle("held", [...pointers.values()].includes(button));
+        });
+      }
+    }
+
+    function isHeld(action) {
+      return [...pressedKeys.values()].includes(action) ||
+        [...pointers.values()].some(button => button.dataset.action === action);
+    }
+
+    function overlap(a, b) {
+      return a.x < b.x + b.w && a.x + a.w > b.x &&
+        a.y < b.y + b.h && a.y + a.h > b.y;
+    }
+
+    function moveFleet(dt) {
+      const speed = Math.min(206, 38 + (wave - 1) * 11 + (rows * columns - invaders.length) * 3);
+      const stride = direction * speed * dt;
+      const touchesEdge = invaders.some(invader =>
+        invader.x + stride < 15 || invader.x + invader.w + stride > width - 15
+      );
+
+      if (touchesEdge) direction *= -1;
+      for (const invader of invaders) {
+        if (touchesEdge) invader.y += Math.min(27, 16 + wave);
+        else invader.x += stride;
+      }
+    }
+
+    function fireFromFleet(dt) {
+      enemyCooldown -= dt;
+      if (enemyCooldown > 0) return;
+
+      const front = new Map();
+      for (const invader of invaders) front.set(invader.column, invader);
+      const shooters = [...front.values()];
+      const shooter = shooters[Math.floor(Math.random() * shooters.length)];
+      const speed = Math.min(310, 155 + (wave - 1) * 14);
+      enemyShots.push({ x: shooter.x + shooter.w / 2 - 3, y: shooter.y + shooter.h, w: 6, h: 13, speed });
+      enemyCooldown = Math.max(.33, 1.12 - (wave - 1) * .11) + Math.random() * .26;
+    }
+
+    function fireShot() {
+      if (cooldown > 0 || waveDelay > 0) return;
+      shots.push({ x: ship.x + ship.w / 2 - 2, y: ship.y - 14, w: 4, h: 14 });
+      cooldown = .17;
+    }
+
+    function update(dt) {
+      const movement = Number(isHeld("right")) - Number(isHeld("left"));
+      ship.x = Math.max(12, Math.min(width - ship.w - 12, ship.x + movement * 335 * dt));
+      cooldown -= dt;
+      shield = Math.max(0, shield - dt);
+
+      if (waveDelay > 0) {
+        waveDelay -= dt;
+        if (waveDelay <= 0) {
+          wave++;
+          startWave();
+          updateHud();
+        }
+        return;
+      }
+
+      if (isHeld("fire")) fireShot();
+
+      moveFleet(dt);
+      shots = shots.filter(shot => {
+        shot.y -= 510 * dt;
+        const hit = invaders.findIndex(invader => overlap(invader, shot));
+        if (hit < 0) return shot.y + shot.h > 0;
+        score += (rows - invaders[hit].row) * 10;
+        invaders.splice(hit, 1);
+        updateHud();
+        return false;
+      });
+
+      if (invaders.length === 0) {
+        shots = [];
+        enemyShots = [];
+        waveDelay = .95;
+        return;
+      }
+
+      if (invaders.some(invader => invader.y + invader.h >= defenseLine)) {
+        endGame("La flota cruzó la línea de defensa.");
+        return;
+      }
+
+      fireFromFleet(dt);
+      enemyShots = enemyShots.filter(shot => {
+        shot.y += shot.speed * dt;
+        if (shield === 0 && overlap(ship, shot)) {
+          lives--;
+          shield = 1.35;
+          updateHud();
+          if (lives === 0) endGame("Te quedaste sin vidas.");
+          return false;
+        }
+        return shot.y < height;
+      });
+    }
+
+    function drawInvader(invader) {
+      const { x, y, row } = invader;
+      ctx.fillStyle = colors[row];
+      ctx.beginPath();
+      ctx.moveTo(x, y + 5);
+      ctx.lineTo(x + 8, y + 8);
+      ctx.lineTo(x + 12, y);
+      ctx.lineTo(x + 20, y);
+      ctx.lineTo(x + 24, y + 8);
+      ctx.lineTo(x + 32, y + 5);
+      ctx.lineTo(x + 28, y + 16);
+      ctx.lineTo(x + 16, y + 21);
+      ctx.lineTo(x + 4, y + 16);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#19162b";
+      ctx.fillRect(x + 12, y + 9, 8, 5);
+    }
+
+    function drawShip() {
+      if (shield > 0 && Math.floor(shield * 12) % 2 === 1) return;
+      const { x, y, w, h } = ship;
+      ctx.fillStyle = "#8df5d1";
+      ctx.beginPath();
+      ctx.moveTo(x + w / 2, y);
+      ctx.lineTo(x + w, y + h);
+      ctx.lineTo(x + 22, y + h - 3);
+      ctx.lineTo(x + 12, y + h - 3);
+      ctx.lineTo(x, y + h);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#4069ab";
+      ctx.fillRect(x + 15, y + 10, 4, 7);
+    }
+
+    function draw() {
+      ctx.fillStyle = "#0b0e1a";
+      ctx.fillRect(0, 0, width, height);
+      for (const star of stars) {
+        ctx.fillStyle = star.color;
+        ctx.fillRect(star.x, star.y, star.size, star.size);
+      }
+
+      ctx.fillStyle = "#26314a";
+      ctx.fillRect(0, defenseLine, width, height - defenseLine);
+      ctx.fillStyle = "#6b7ca6";
+      for (let x = 8; x < width; x += 24) ctx.fillRect(x, defenseLine, 11, 2);
+
+      invaders.forEach(drawInvader);
+      ctx.fillStyle = "#8df5d1";
+      for (const shot of shots) ctx.fillRect(shot.x, shot.y, shot.w, shot.h);
+      ctx.fillStyle = "#ff8dad";
+      for (const shot of enemyShots) ctx.fillRect(shot.x, shot.y, shot.w, shot.h);
+      drawShip();
+
+      if (waveDelay > 0) {
+        ctx.fillStyle = "#ffdb88";
+        ctx.textAlign = "center";
+        ctx.font = "bold 23px monospace";
+        ctx.fillText("Oleada superada", width / 2, height / 2);
+      }
+    }
+
+    ship.x = (width - ship.w) / 2;
+    startWave();
+
+    let lastFrame = performance.now();
+    function frame(now) {
+      const dt = Math.max(0, Math.min((now - lastFrame) / 1000, .033));
+      lastFrame = now;
+      if (mode === "playing") update(dt);
+      draw();
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>
