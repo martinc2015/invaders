@@ -1,0 +1,28 @@
+import unittest
+from datetime import datetime, timezone
+
+from stamp_version import MARKER, stamp, version_for
+
+
+class VersionTest(unittest.TestCase):
+    def setUp(self):
+        self.now = datetime(2026, 12, 12, 1, 3, tzinfo=timezone.utc)
+
+    def test_counts(self):
+        self.assertEqual([version_for(n) for n in (0, 1, 999, 1000)], ["1.000", "1.001", "1.999", "2.000"])
+
+    def test_metadata(self):
+        output = stamp(f"<html>{MARKER}</html>", "1.001", self.now, "martinc2015")
+        self.assertIn('window.invadersBuildVersion = "1.001"', output)
+        self.assertIn('window.invadersCommitLogin = "martinc2015"', output)
+        self.assertIn("11/12/2026 - 22:03 hs", output)
+        self.assertNotIn(MARKER, output)
+
+    def test_invalid_author_never_enters_script(self):
+        output = stamp(MARKER, "1.000", self.now, "</script>")
+        self.assertIn('window.invadersCommitLogin = ""', output)
+
+    def test_marker_required_once(self):
+        for html in ("", MARKER * 2):
+            with self.assertRaises(ValueError):
+                stamp(html, "1.000", self.now)

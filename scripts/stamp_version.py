@@ -1,0 +1,66 @@
+"""Stamp the standalone HTML in a clean Pages artifact, without editing main."""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+ROOT = Path(__file__).resolve().parents[1]
+WORKFLOW = ".github/workflows/version-deploy.yml"
+MARKER = "<!-- INVADERS_BUILD_METADATA -->"
+CORDOBA = ZoneInfo("America/Argentina/Cordoba")
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], cwd=ROOT, text=True).strip()
+
+
+def version_for(count):
+    if count < 0:
+        raise ValueError("Version history cannot have a negative length")
+    return f"{1 + count // 1000}.{count % 1000:03d}"
+
+
+def count_releases():
+    anchors = git("log", "--first-parent", "--diff-filter=A", "--format=%H", "--", WORKFLOW)
+    if not anchors:
+        raise ValueError("Missing version workflow in git history")
+    anchor = anchors.splitlines()[-1]
+    return int(git("rev-list", "--first-parent", "--count", f"{anchor}..HEAD"))
+
+
+def stamp(html, version, now, author=""):
+    if html.count(MARKER) != 1:
+        raise ValueError("Expected one build metadata marker in index.html")
+    author = author.strip()
+    local = now.astimezone(CORDOBA)
+    values = {
+        "invadersBuildVersion": version,
+        "invadersPublishedText": local.strftime("%d/%m/%Y - %H:%M hs") + " (Córdoba AR)",
+        "invadersCommitLogin": author if re.fullmatch(r"[A-Za-z0-9-]{1,39}", author) else "",
+    }
+    metadata = "".join(f"window.{key} = {json.dumps(value)};" for key, value in values.items())
+    return html.replace(MARKER, f"<script>{metadata}</script>")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    if args.output.resolve() == ROOT:
+        raise ValueError("Use a separate output directory")
+    args.output.mkdir(parents=True, exist_ok=True)
+    source = (ROOT / "index.html").read_text(encoding="utf-8")
+    version = version_for(count_releases())
+    now = datetime.now(CORDOBA)
+    out = stamp(source, version, now, os.environ.get("INVADERS_COMMIT_LOGIN", ""))
+    (args.output / "index.html").write_text(out, encoding="utf-8")
+    print(f"Órbita Cero {version}, {now.isoformat(timespec='seconds')}")
+
+
+if __name__ == "__main__":
+    main()
