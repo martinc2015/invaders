@@ -81,6 +81,13 @@
 
     const config = $GODOT_CONFIG;
     config.canvas = canvas;
+    if (window.invadersMainPack) {
+      config.mainPack = window.invadersMainPack;
+      if (config.fileSizes && config.fileSizes["index.pck"] !== undefined) {
+        config.fileSizes[config.mainPack] = config.fileSizes["index.pck"];
+        delete config.fileSizes["index.pck"];
+      }
+    }
     const engine = new Engine(config);
     engine.startGame({
       onProgress(received, total) {

@@ -1,7 +1,9 @@
 import unittest
 from datetime import datetime, timezone
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from stamp_version import MARKER, stamp, version_for
+from stamp_version import MARKER, fingerprint_pack, stamp, version_for
 
 
 class VersionTest(unittest.TestCase):
@@ -26,3 +28,19 @@ class VersionTest(unittest.TestCase):
         for html in ("", MARKER * 2):
             with self.assertRaises(ValueError):
                 stamp(html, "1.000", self.now)
+
+    def test_pack_url_changes_with_pack_content_and_is_stamped(self):
+        with TemporaryDirectory() as folder:
+            output = Path(folder)
+            pack = output / "index.pck"
+            pack.write_bytes(b"old HUD")
+            old = fingerprint_pack(output, output)
+            pack.write_bytes(b"new HUD")
+            new = fingerprint_pack(output, output)
+            self.assertNotEqual(old, new)
+            self.assertEqual((output / old).read_bytes(), b"old HUD")
+            self.assertEqual((output / new).read_bytes(), b"new HUD")
+            self.assertIn(f'window.invadersMainPack = "{new}"', stamp(MARKER, "1.006", self.now, pack=new))
+
+    def test_invalid_pack_path_is_not_used(self):
+        self.assertIn('window.invadersMainPack = ""', stamp(MARKER, "1.006", self.now, pack="../old.pck"))

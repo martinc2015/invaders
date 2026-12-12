@@ -124,9 +124,11 @@ func _run() -> void:
 	_check(level.direction == -1 and level.fleet[0].rect.position.y > prior_height, "la flota baja al rebotar")
 	level.fleet[0].rect.position.y = Level.DEFENSE
 	game._physics_process(1.0 / 60.0)
-	_check(game.view == game.View.RESULT and game.result_title.text == "Fin de partida", "cruzar la defensa muestra derrota")
+	_check(game.view == game.View.RESULT and game.result_title.text == "GAME OVER", "cruzar la defensa muestra Game Over")
 	game.next.pressed.emit()
-	_check(level.lives == 3 and level.shields.size() == 38, "el botón reinicia tras perder")
+	_check(game.view == game.View.COVER and game.play.visible and not game.hud.visible, "el botón de Game Over vuelve al menú principal")
+	game.play.pressed.emit()
+	_check(level.lives == 3 and level.shields.size() == 38 and game.view == game.View.LIVE, "Jugar inicia una partida nueva con tres vidas")
 
 	level.fleet.clear()
 	level.fleet.append({"rect": Rect2(level.ship.position.x, 358, 49, 30), "row": 0, "column": 0})
@@ -140,11 +142,20 @@ func _run() -> void:
 	_check(game.view == game.View.LIVE and level.lives == 3 and level.fleet.size() == 28 and level.shields.size() == 38 and level.score == 0, "reiniciar desde la victoria restaura el nivel completo")
 
 	level.bomb_delay = 99
-	for life in range(3):
-		level.immunity = 0
+	var visible_lives := [game.lives_label.text]
+	for hit in range(3):
+		if hit > 0:
+			for tick in range(85):
+				game._physics_process(1.0 / 60.0)
 		level.bombs.append(Rect2(level.ship.get_center().x, level.ship.position.y - 12, 8, 15))
 		game._physics_process(1.0 / 60.0)
-	_check(game.view == game.View.RESULT and level.lives == 0 and level.defeat == "Te quedaste sin vidas.", "tres impactos sin cobertura también causan derrota")
+		visible_lives.append(game.lives_label.text)
+	_check(visible_lives == ["3x", "2x", "1x", "0x"], "las tres muertes bajan el contador 3x, 2x, 1x, 0x")
+	_check(game.view == game.View.RESULT and level.lives == 0 and level.defeat == "Te quedaste sin vidas."
+		and game.result_title.text == "GAME OVER" and game.next.text == "Volver al menú", "al tercer impacto aparecen Game Over y Volver al menú")
+	await _key(KEY_ENTER, true)
+	await _key(KEY_ENTER, false)
+	_check(game.view == game.View.COVER and game.play.visible, "Enter en Game Over vuelve al menú sin reiniciar")
 	_check_mobile(game)
 	game.free()
 	await process_frame

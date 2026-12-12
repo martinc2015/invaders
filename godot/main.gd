@@ -294,15 +294,20 @@ func _continue_or_restart() -> void:
 	if view == View.PAUSED:
 		_show(View.LIVE)
 	elif view == View.RESULT:
-		_start()
+		if level.phase == Level.Phase.LOST:
+			_show(View.COVER)
+			if web == null:
+				play.grab_focus()
+		else:
+			_start()
 
 
 func _result() -> void:
 	var won := level.phase == Level.Phase.WON
-	result_title.text = "¡Victoria!" if won else "Fin de partida"
+	result_title.text = "¡Victoria!" if won else "GAME OVER"
 	var outcome := "Derribaste toda la flota." if won else level.defeat
 	result_detail.text = "%s   Puntaje: %d" % [outcome, level.score]
-	next.text = "Volver a jugar"
+	next.text = "Volver a jugar" if won else "Volver al menú"
 	_show(View.RESULT)
 
 
@@ -373,7 +378,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if view == View.RESULT and key == KEY_ENTER and event.pressed and not event.echo:
-		_start()
+		_continue_or_restart()
 		get_viewport().set_input_as_handled()
 		return
 	if view != View.LIVE:
