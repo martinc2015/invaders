@@ -248,7 +248,7 @@ func _layout() -> void:
 
 func _show(next_view: View) -> void:
 	view = next_view
-	audio.sync_music(view == View.LIVE, view == View.PAUSED or view == View.STAGE_CLEAR)
+	audio.sync_music(view == View.LIVE, view == View.PAUSED or view == View.STAGE_CLEAR, level.stage)
 	_clear_input()
 	var cover := view == View.COVER
 	var overlay := view == View.PAUSED or view == View.RESULT or view == View.STAGE_CLEAR
@@ -293,7 +293,7 @@ func _toggle_audio() -> void:
 	if not audio.sound_on:
 		audio.laser.stop()
 		audio.blast.stop()
-	audio.sync_music(view == View.LIVE, view == View.PAUSED or view == View.STAGE_CLEAR)
+	audio.sync_music(view == View.LIVE, view == View.PAUSED or view == View.STAGE_CLEAR, level.stage)
 	if view == View.LIVE:
 		mute.release_focus()
 

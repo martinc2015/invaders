@@ -4,6 +4,8 @@ var sound_on := true
 var laser: AudioStreamPlayer
 var blast: AudioStreamPlayer
 var music: AudioStreamPlayer
+var nebula_theme: AudioStreamWAV
+const STAGE_ONE_THEME = preload("res://stage-one.ogg")
 
 const MUSIC_RATE := 16000
 const MUSIC_BEAT := 0.53
@@ -17,15 +19,21 @@ const MUSIC_PATTERN := [1, 2, 3, 2, 1, 3, 2, 3, 1, 3, 2, 1, 2, 3, 2, 1]
 func _ready() -> void:
 	laser = _player(_sample(false), -8.0)
 	blast = _player(_sample(true), -5.0)
-	music = _player(_music_loop(), -15.0)
+	nebula_theme = _music_loop()
+	music = _player(STAGE_ONE_THEME, -10.0)
 	music.max_polyphony = 1
 
 
-func sync_music(live: bool, paused: bool) -> void:
+func sync_music(live: bool, paused: bool, stage: int) -> void:
 	if not sound_on or not (live or paused):
 		music.stop()
 		music.stream_paused = false
 	elif live:
+		var theme: AudioStream = STAGE_ONE_THEME if stage == 1 else nebula_theme
+		if music.stream != theme:
+			music.stop()
+			music.stream = theme
+		music.volume_db = -10.0 if stage == 1 else -15.0
 		music.stream_paused = false
 		if not music.playing:
 			music.play()
@@ -43,7 +51,7 @@ func explosion() -> void:
 		blast.play()
 
 
-func _player(sample: AudioStreamWAV, gain: float) -> AudioStreamPlayer:
+func _player(sample: AudioStream, gain: float) -> AudioStreamPlayer:
 	var player := AudioStreamPlayer.new()
 	player.stream = sample
 	player.volume_db = gain

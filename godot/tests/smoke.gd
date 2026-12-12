@@ -48,10 +48,9 @@ func _run() -> void:
 		right_image.get_pixel(13, 10).a < 0.1 and right_image.get_pixel(18, 10).a > 0.9,
 		"flechas hacia cada lado dibujadas sin depender de la fuente")
 	_check(game.left.tooltip_text == "Mover a la izquierda" and game.right.tooltip_text == "Mover a la derecha", "descripción accesible de los controles laterales")
-	var theme: AudioStreamWAV = game.audio.music.stream
-	_check(not game.audio.music.playing and theme.loop_mode == AudioStreamWAV.LOOP_FORWARD
-		and theme.loop_end == theme.data.size() / 2 and theme.get_length() > 16.0,
-		"la música original tiene un loop completo y espera a JUGAR")
+	var theme: AudioStreamOggVorbis = game.audio.music.stream
+	_check(not game.audio.music.playing and theme.loop and theme.get_length() > 130.0,
+		"la pista adjunta completa espera a JUGAR y se repite en el nivel 1")
 	await _key(KEY_ENTER, true)
 	await _key(KEY_ENTER, false)
 	_check(game.view == game.View.LIVE and not game.play.visible, "Enter va directo de portada a nivel")
@@ -172,6 +171,10 @@ func _run() -> void:
 	game._physics_process(2.0)
 	_check(game.view == game.View.LIVE and level.stage == 2 and level.score == 40 and level.lives == 2
 		and level.shields.size() == 38 and game.art._in_nebula(), "nivel 2 automático: conserva puntaje y reservas, cambia la paleta y repone escudos")
+	_check(game.audio.music.playing and not game.audio.music.stream_paused
+		and game.audio.music.stream == game.audio.nebula_theme
+		and game.audio.nebula_theme.loop_mode == AudioStreamWAV.LOOP_FORWARD,
+		"solo el nivel 2 conserva y reproduce el tema original de Nebulosa")
 	_check(game.art.nebula_textures[0].get_image().get_data() != game.art.invader_texture.get_image().get_data(),
 		"la segunda flota tiene nuevos sprites")
 	var wave_one := Level.new()
@@ -192,7 +195,7 @@ func _run() -> void:
 	_check(not level.raider.is_empty() and level.bombs.size() >= old_bomb_count + 2,
 		"la nave sorpresa cruza y dispara varias veces de forma independiente")
 	var bonus_box: Rect2 = level.raider.rect
-	level.lasers.append(Rect2(bonus_box.get_center().x - 3, bonus_box.end.y + 1, 6, 17))
+	level.lasers.append(Rect2(bonus_box.get_center().x - 3, bonus_box.position.y + 4, 6, 17))
 	level._advance_lasers(1.0 / 60.0)
 	_check(level.raider.is_empty() and level.score == 140 and level.fleet.size() == 28,
 		"derribar la nave sorpresa suma 100 sin quitar enemigos a la formación")
@@ -208,6 +211,7 @@ func _run() -> void:
 	game.next.pressed.emit()
 	_check(game.view == game.View.LIVE and level.stage == 1 and level.lives == 3 and level.fleet.size() == 28
 		and level.shields.size() == 38 and level.score == 0, "volver a jugar empieza desde cero")
+	_check(game.audio.music.stream == theme and game.audio.music.playing, "volver a jugar recupera la pista del nivel 1")
 
 	level.bomb_delay = 99
 	var shown := [_shown_reserves(game)]
