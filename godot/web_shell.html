@@ -79,12 +79,37 @@
 
     play.addEventListener("click", window.invadersStartFromInput);
 
+    const fullscreenStage = () => (document.fullscreenElement || document.webkitFullscreenElement) === stage;
+    const keyboard = navigator.keyboard;
     let stageWasFullscreen = false;
-    const onFullscreenChange = () => {
-      const stageIsFullscreen = (document.fullscreenElement || document.webkitFullscreenElement) === stage;
-      if (stageWasFullscreen && !stageIsFullscreen) window.invadersFullscreenExit?.();
-      stageWasFullscreen = stageIsFullscreen;
+    let escapeLocked = false;
+    let fullscreenSession = 0;
+
+    const onFullscreenChange = async () => {
+      const active = fullscreenStage();
+      if (active === stageWasFullscreen) return;
+      stageWasFullscreen = active;
+      const session = ++fullscreenSession;
+      if (!active) {
+        if (escapeLocked) keyboard?.unlock?.();
+        escapeLocked = false;
+        window.invadersFullscreenExit?.();
+        return;
+      }
+
+      if (!keyboard?.lock || window.invadersIsMobileTouch()) return;
+      try {
+        // Only capture Escape. The browser still provides its long-press escape hatch.
+        await keyboard.lock(["Escape"]);
+        if (session === fullscreenSession && fullscreenStage()) escapeLocked = true;
+        else if (!fullscreenStage()) keyboard.unlock?.();
+      } catch (_) {
+        // No support or permission denied: P and the Pausa button still keep fullscreen.
+      }
     };
+    document.addEventListener("keydown", event => {
+      if (escapeLocked && fullscreenStage() && event.code === "Escape") event.preventDefault();
+    }, { capture: true });
     document.addEventListener("fullscreenchange", onFullscreenChange);
     document.addEventListener("webkitfullscreenchange", onFullscreenChange);
 
