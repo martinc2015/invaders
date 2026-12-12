@@ -11,7 +11,7 @@ const MOBILE_TAP_TIME := 0.10
 const MOBILE_LASER_INTERVAL := 0.30
 const STAGE_CLEAR_TIME := 2.8
 const CREDITS_TIME := 19.0
-const CREDIT_STOPS := [0.0, 100.0, 208.0, 344.0, 395.0, 520.0, 605.0, 720.0, 846.0]
+const CREDIT_STOPS := [0.0, 100.0, 208.0, 344.0, 395.0, 515.0, 642.0]
 
 class ScoreDisplay:
 	extends Control
@@ -203,8 +203,6 @@ func _ready() -> void:
 		["Miles de invasores fueron derrotados y, contra todo pronóstico, sobreviviste.", 33],
 		["Completaste los %d niveles" % Level.LAST_STAGE, 30],
 		["", 34],
-		["AGRADECIMIENTOS ESPECIALES", 35],
-		["DOT", 57],
 		["Que la fuerza y los FPS te acompañen.", 34],
 		["¡Felicitaciones,\nno sos tan manco y ganaste!", 39],
 	]:

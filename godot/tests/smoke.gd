@@ -330,16 +330,15 @@ func _run() -> void:
 	_check(game.view == game.View.CREDITS and level.stage == 4 and game.credits_background.visible
 		and game.credits_background.color == Color.BLACK and not game.next.visible,
 		"ganar el nivel 4 abre directamente un único texto sobre negro")
-	_check(game.credit_lines.size() == 9 and game.credit_lines[0].text == "LA BATALLA HA TERMINADO"
+	_check(game.credit_lines.size() == 7 and game.credit_lines[0].text == "LA BATALLA HA TERMINADO"
 		and game.credit_lines[1].text == "La galaxia está a salvo... por ahora."
 		and game.credit_lines[2].text == "Miles de invasores fueron derrotados y, contra todo pronóstico, sobreviviste.",
 		"el principio del texto conserva el relato en su orden")
 	_check(game.credit_lines[3].text == "Completaste los 4 niveles"
 		and game.credit_lines[4].text == ("Puntuación final: %06d" % level.score)
-		and game.credit_lines[5].text == "AGRADECIMIENTOS ESPECIALES" and game.credit_lines[6].text == "DOT"
-		and game.credit_lines[7].text == "Que la fuerza y los FPS te acompañen."
-		and game.credit_lines[8].text.contains("no sos tan manco y ganaste!"),
-		"puntaje, agradecimientos y despedida forman parte del mismo texto")
+		and game.credit_lines[5].text == "Que la fuerza y los FPS te acompañen."
+		and game.credit_lines[6].text.contains("no sos tan manco y ganaste!"),
+		"puntaje y despedida forman parte del mismo texto sin agradecimientos")
 	var old_y: float = game.credit_lines[0].position.y
 	game._physics_process(2.0)
 	_check(game.credit_lines[0].position.y < old_y and game.audio.music.stream == theme and game.audio.music.playing,
@@ -348,7 +347,7 @@ func _run() -> void:
 	await _key(KEY_ENTER, false)
 	_check(game.view == game.View.CREDITS and not game.next.visible, "Enter no vuelve al menú antes de que pasen los créditos")
 	game._physics_process(15.0)
-	_check(game.credit_lines[8].is_visible_in_tree() and not game.next.visible, "la despedida sube sin mostrar ningún botón")
+	_check(game.credit_lines[6].is_visible_in_tree() and not game.next.visible, "la despedida sube sin mostrar ningún botón")
 	game._physics_process(3.0)
 	_check(game.view == game.View.COVER and game.play.visible and game.levels_menu.visible
 		and not game.credits_background.visible and not game.next.visible,
