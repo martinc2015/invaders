@@ -145,22 +145,69 @@ func _run() -> void:
 	var visible_lives := [game.lives_label.text]
 	for hit in range(3):
 		if hit > 0:
-			for tick in range(85):
+			for tick in range(177):
 				game._physics_process(1.0 / 60.0)
 		level.bombs.append(Rect2(level.ship.get_center().x, level.ship.position.y - 12, 8, 15))
 		game._physics_process(1.0 / 60.0)
 		visible_lives.append(game.lives_label.text)
 	_check(visible_lives == ["3x", "2x", "1x", "0x"], "las tres muertes bajan el contador 3x, 2x, 1x, 0x")
+	_check(level.phase == Level.Phase.RESPAWNING and game.view == game.View.LIVE, "la última nave también explota antes de Game Over")
+	for tick in range(40):
+		game._physics_process(1.0 / 60.0)
 	_check(game.view == game.View.RESULT and level.lives == 0 and level.defeat == "Te quedaste sin vidas."
 		and game.result_title.text == "GAME OVER" and game.next.text == "Volver al menú", "al tercer impacto aparecen Game Over y Volver al menú")
 	await _key(KEY_ENTER, true)
 	await _key(KEY_ENTER, false)
 	_check(game.view == game.View.COVER and game.play.visible, "Enter en Game Over vuelve al menú sin reiniciar")
+	_check_respawn(game)
 	_check_mobile(game)
 	game.free()
 	await process_frame
 	print("%d comprobaciones; %d fallos" % [checks, failures])
 	quit(1 if failures else 0)
+
+func _check_respawn(game: Control) -> void:
+	game._start()
+	var dt := 1.0 / 60.0
+	var level: Level = game.level
+	level.score = 170
+	level.fleet.pop_back()
+	level.shields.pop_front()
+	level.ship.position.x = 230
+	var old_pos := level.ship.get_center()
+	level.bomb_delay = 99.0
+	level.bombs.append(Rect2(600, 440, 8, 15))
+	level.bombs.append(Rect2(old_pos.x - 4, level.ship.position.y - 12, 8, 15))
+	level.fire()
+	game._physics_process(dt)
+	var fleet_snapshot: Array = level.fleet.duplicate(true)
+	var shield_snapshot: Array = level.shields.duplicate(true)
+	_check(level.phase == Level.Phase.RESPAWNING and level.death_center == old_pos and level.lives == 2
+		and level.bombs.is_empty() and level.lasers.is_empty(), "la nave explota donde recibió el impacto y se limpia la pantalla de proyectiles")
+	for tick in range(30):
+		level.step(dt, 1, true)
+	game._physics_process(dt)
+	_check(game.respawn_notice.visible and game.respawn_notice.text == "Perdiste una vida", "el aviso se muestra después del impacto")
+	_check(level.phase == Level.Phase.RESPAWNING and level.ship.get_center() == old_pos and level.lasers.is_empty(),
+		"no se mueve ni dispara durante la espera aunque tenga pulsados los controles")
+	_check(level.fleet == fleet_snapshot and level.shields == shield_snapshot and level.score == 170,
+		"durante la espera se conservan la flota, los escudos y el puntaje")
+	game._toggle_pause()
+	var elapsed: float = level.death_elapsed
+	game._physics_process(1.0)
+	_check(not game.respawn_notice.visible and level.death_elapsed == elapsed, "pausar congela también la reaparición")
+	game._toggle_pause()
+	for tick in range(80):
+		if level.phase == Level.Phase.PLAYING:
+			break
+		game._physics_process(dt)
+	_check(level.phase == Level.Phase.PLAYING and level.ship.position == Level.SHIP_START and level.immunity > 0.0
+		and not game.respawn_notice.visible and level.lives == 2, "la nave reaparece protegida en el centro con dos vidas")
+	_check(level.fleet == fleet_snapshot and level.shields == shield_snapshot and level.score == 170,
+		"la reaparición no reinicia la misma partida")
+	for tick in range(12):
+		level.step(dt, -1, true)
+	_check(level.ship.position.x < Level.SHIP_START.x and not level.lasers.is_empty(), "la nave recupera movimiento y disparo")
 
 func _check_mobile(game: Control) -> void:
 	game.mobile_web = true

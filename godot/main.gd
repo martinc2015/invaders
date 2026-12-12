@@ -32,6 +32,7 @@ var score_label: Label
 var lives_label: Label
 var life_icon: TextureRect
 var mobile_hint: Label
+var respawn_notice: Label
 var play: Button
 var mute: Button
 var pause: Button
@@ -54,7 +55,7 @@ func _ready() -> void:
 	art.level = level
 	level.player_fired.connect(audio.shot)
 	level.alien_destroyed.connect(audio.explosion)
-	level.player_hit.connect(audio.explosion)
+	level.player_hit.connect(_on_player_hit)
 
 	title = _label("ÓRBITA CERO", 105, WHITE)
 	var title_font := FontVariation.new()
@@ -87,6 +88,9 @@ func _ready() -> void:
 	mobile_hint = _label("Tocá los lados para moverte · Disparo automático", 18, MUTED)
 	mobile_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	mobile_hint.visible = false
+	respawn_notice = _label("Perdiste una vida", 32, GOLD)
+	respawn_notice.add_theme_stylebox_override("normal", _style(Color("#101828ee"), Color("#aa7847"), 12, 2))
+	respawn_notice.visible = false
 
 	play = _button("JUGAR", 42, true)
 	play.pressed.connect(_start)
@@ -225,6 +229,8 @@ func _layout() -> void:
 		_place(footer, Rect2(17, y - 28, size.x - 34, 26))
 
 	var middle := top + field_size.y * 0.5
+	var notice_width := minf(430.0, field_size.x - 20.0)
+	_place(respawn_notice, Rect2(center - notice_width * 0.5, middle - 32, notice_width, 64))
 	_place(panel, Rect2(center - 335, middle - 124, 670, 248))
 	_place(result_title, Rect2(center - 330, middle - 102, 660, 76))
 	_place(result_detail, Rect2(center - 324, middle - 20, 648, 48))
@@ -252,6 +258,7 @@ func _show(next_view: View) -> void:
 	result_title.visible = overlay
 	result_detail.visible = overlay
 	next.visible = overlay
+	_sync_respawn_notice()
 	_update_hud()
 	_layout()
 	if overlay:
@@ -312,7 +319,7 @@ func _result() -> void:
 
 
 func _hold_mouse(action: String, active: bool) -> void:
-	if active and view == View.LIVE:
+	if active and view == View.LIVE and level.phase == Level.Phase.PLAYING:
 		held_mouse[action] = true
 		if action == "fire":
 			level.fire()
@@ -328,6 +335,16 @@ func _clear_input() -> void:
 	mobile_nudge_time = 0.0
 
 
+func _on_player_hit() -> void:
+	_clear_input()
+	audio.explosion()
+
+
+func _sync_respawn_notice() -> void:
+	var losing_life := level.phase == Level.Phase.RESPAWNING and level.lives > 0
+	respawn_notice.visible = view == View.LIVE and losing_life and level.death_elapsed >= 0.18
+
+
 func _held(action: String) -> bool:
 	return held_keys.values().has(action) or held_touch.values().has(action) or held_mouse.has(action)
 
@@ -341,7 +358,8 @@ func _physics_process(delta: float) -> void:
 	mobile_nudge_time = maxf(0.0, mobile_nudge_time - delta)
 	level.step(delta, move, _held("fire") or mobile_web, MOBILE_LASER_INTERVAL if mobile_web else Level.LASER_INTERVAL)
 	_update_hud()
-	if level.phase != Level.Phase.PLAYING:
+	_sync_respawn_notice()
+	if level.phase == Level.Phase.LOST or level.phase == Level.Phase.WON:
 		_result()
 
 
@@ -381,7 +399,7 @@ func _input(event: InputEvent) -> void:
 		_continue_or_restart()
 		get_viewport().set_input_as_handled()
 		return
-	if view != View.LIVE:
+	if view != View.LIVE or level.phase != Level.Phase.PLAYING:
 		return
 	var action: String = {KEY_LEFT: "left", KEY_A: "left", KEY_RIGHT: "right", KEY_D: "right", KEY_SPACE: "fire"}.get(key, "")
 	if action.is_empty():
@@ -401,7 +419,7 @@ func _touch(event: InputEventScreenTouch) -> void:
 		if event.canceled:
 			mobile_nudge_time = 0.0
 		get_viewport().set_input_as_handled()
-	elif view == View.LIVE and event.pressed:
+	elif view == View.LIVE and level.phase == Level.Phase.PLAYING and event.pressed:
 		for action in touch_buttons:
 			var button: Button = touch_buttons[action]
 			if button.visible and button.get_global_rect().has_point(event.position):

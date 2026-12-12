@@ -198,12 +198,33 @@ func _draw_arena() -> void:
 		_draw_player_laser(shot)
 	for shot in level.bombs:
 		_draw_laser(shot, CORAL)
-	if level.immunity <= 0.0 or fmod(level.immunity * 13, 2) < 1:
+	if level.phase == Level.Phase.RESPAWNING:
+		_draw_player_blast(level.death_center, level.death_elapsed)
+	elif level.lives > 0 and (level.immunity <= 0.0 or fmod(level.immunity * 13, 2) < 1):
 		var tail := Rect2(level.ship.get_center() + Vector2(-18, 6), Vector2(36, 28))
 		draw_texture_rect(star_glow, tail, false, Color(0.64, 0.9, 1.0, 0.92))
 		draw_texture_rect(ship_texture, level.ship, false)
 	for burst in level.bursts:
 		_draw_burst(burst)
+
+func _draw_player_blast(center: Vector2, seconds: float) -> void:
+	var progress := clampf(seconds / Level.PLAYER_BLAST_TIME, 0.0, 1.0)
+	if progress >= 1.0:
+		return
+	var fade := 1.0 - progress
+	var radius := 10.0 + 43.0 * progress
+	draw_arc(center, radius, PI, TAU + PI, 36, Color(GOLD, fade * 0.9), 3, true)
+	draw_arc(center, radius * 0.62, PI, TAU + PI, 24, Color("#ff7948", fade), 2, true)
+	if progress < 0.32:
+		var core := Color("#fff5ce", fade)
+		draw_rect(Rect2(center - Vector2(13, 3), Vector2(26, 6)), core)
+		draw_rect(Rect2(center - Vector2(3, 13), Vector2(6, 26)), core)
+	for i in range(16):
+		var angle := float(i) * TAU / 16.0 + 0.21
+		var fragment := center + Vector2.from_angle(angle) * (7.0 + radius * (0.55 + 0.23 * float(i % 4)))
+		fragment.y += progress * progress * 17.0
+		var px := 4.0 if i % 3 == 0 else 3.0
+		draw_rect(Rect2(fragment.round(), Vector2(px, px)), Color(Color("#90dafd") if i % 3 == 0 else GOLD, fade))
 
 
 func _draw_player_laser(shot: Rect2) -> void:

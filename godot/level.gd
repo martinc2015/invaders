@@ -11,9 +11,13 @@ const FLEET_SIZE := 28
 const BLAST_TIME := 0.32
 const SHIP_SIZE := Vector2(52, 29)
 const LASER_INTERVAL := 0.185
+const PLAYER_BLAST_TIME := 0.55
+const RESPAWN_TIME := 1.45
+const RESPAWN_IMMUNITY := 1.35
+const SHIP_START := Vector2((FIELD.x - SHIP_SIZE.x) * 0.5, 472)
 const SHIELD_PATTERN := ["..###..", ".#####.", "#######", "##...##"]
 
-enum Phase { PLAYING, WON, LOST }
+enum Phase { PLAYING, RESPAWNING, WON, LOST }
 var phase := Phase.PLAYING
 var score := 0
 var lives := 3
@@ -28,6 +32,8 @@ var direction := 1
 var immunity := 0.0
 var laser_delay := 0.0
 var bomb_delay := 0.0
+var death_center := Vector2.ZERO
+var death_elapsed := 0.0
 var rng := RandomNumberGenerator.new()
 
 
@@ -36,7 +42,7 @@ func reset() -> void:
 	score = 0
 	lives = 3
 	defeat = ""
-	ship = Rect2(Vector2((FIELD.x - SHIP_SIZE.x) * 0.5, 472), SHIP_SIZE)
+	ship = Rect2(SHIP_START, SHIP_SIZE)
 	fleet.clear()
 	shields.clear()
 	lasers.clear()
@@ -46,6 +52,8 @@ func reset() -> void:
 	immunity = 0.0
 	laser_delay = 0.0
 	bomb_delay = 1.2
+	death_center = Vector2.ZERO
+	death_elapsed = 0.0
 	for row in range(4):
 		for column in range(7):
 			fleet.append({
@@ -69,6 +77,9 @@ func fire(interval := LASER_INTERVAL) -> void:
 
 
 func step(delta: float, move: float, firing: bool, fire_interval := LASER_INTERVAL) -> void:
+	if phase == Phase.RESPAWNING:
+		_advance_respawn(delta)
+		return
 	if phase != Phase.PLAYING:
 		return
 	for index in range(bursts.size() - 1, -1, -1):
@@ -187,11 +198,28 @@ func _advance_bombs(delta: float) -> void:
 			shields.erase(hit)
 			continue
 		lives -= 1
-		immunity = 1.35
+		death_center = ship.get_center()
+		death_elapsed = 0.0
+		phase = Phase.RESPAWNING
+		bombs.clear()
+		lasers.clear()
 		player_hit.emit()
-		if lives <= 0:
+		return
+
+
+func _advance_respawn(delta: float) -> void:
+	# Only the destruction animation advances. The wave, shields and score stay put.
+	death_elapsed += delta
+	if lives <= 0:
+		if death_elapsed >= PLAYER_BLAST_TIME:
 			_lose("Te quedaste sin vidas.")
-			return
+		return
+	if death_elapsed >= RESPAWN_TIME:
+		ship.position = SHIP_START
+		immunity = RESPAWN_IMMUNITY
+		laser_delay = 0.15
+		bomb_delay = maxf(bomb_delay, 0.45)
+		phase = Phase.PLAYING
 
 
 func _lose(reason: String) -> void:
