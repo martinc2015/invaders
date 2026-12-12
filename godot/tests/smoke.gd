@@ -499,8 +499,9 @@ func _check_mobile(game: Control) -> void:
 		"la capa de espacio se vuelve a preparar al cambiar el tamaño")
 	game.size -= Vector2(120, 0)
 	game._layout()
-	_check(is_equal_approx(desktop_music, -10.0) and is_equal_approx(game.audio.music.volume_db, -6.0),
-		"la música gana 4 dB solo en celular")
+	var mobile_gain: float = db_to_linear(game.audio.music.volume_db) / db_to_linear(-6.0)
+	_check(is_equal_approx(desktop_music, -10.0) and is_equal_approx(mobile_gain, 1.25),
+		"la música sube 25% sobre el volumen móvil anterior y escritorio queda igual")
 	_check(Vector3(game.audio.laser.volume_db, game.audio.blast.volume_db, game.audio.coin.volume_db) == effect_levels,
 		"los efectos mantienen el mismo volumen en celular")
 	var dt := 1.0 / 60.0
