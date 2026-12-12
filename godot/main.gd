@@ -13,6 +13,9 @@ const STAGE_CLEAR_TIME := 2.8
 const CREDITS_TIME := 19.0
 const DEFAULT_FAREWELL := "¡Felicitaciones,\nno sos tan manco y ganaste!"
 const CREDIT_STOPS := [0.0, 100.0, 208.0, 344.0, 395.0, 515.0, 642.0]
+const PHONE_CREDIT_STOPS := [0.0, 145.0, 300.0, 475.0, 565.0, 705.0, 875.0]
+const PHONE_CREDIT_HEIGHTS := [140.0, 104.0, 160.0, 76.0, 76.0, 104.0, 180.0]
+const CREDIT_FONT_SIZES := [49, 34, 33, 30, 34, 34, 39]
 
 class ScoreDisplay:
 	extends Control
@@ -96,6 +99,7 @@ var result_detail: Label
 var next: Button
 var credits_background: ColorRect
 var credit_lines: Array[Label] = []
+var phone_credits_area := Rect2()
 var web: JavaScriptObject
 var play_callback: JavaScriptObject
 var levels_callback: JavaScriptObject
@@ -199,16 +203,17 @@ func _ready() -> void:
 	credits_background.clip_contents = true
 	credits_background.z_index = 1
 	add_child(credits_background)
-	for entry in [
-		["LA BATALLA HA TERMINADO", 49],
-		["La galaxia está a salvo... por ahora.", 34],
-		["Miles de invasores fueron derrotados y, contra todo pronóstico, sobreviviste.", 33],
-		["Completaste los %d niveles" % Level.LAST_STAGE, 30],
-		["", 34],
-		["Que la fuerza y los FPS te acompañen.", 34],
-		[DEFAULT_FAREWELL, 39],
-	]:
-		var line := _label(entry[0], entry[1], GOLD)
+	var credit_copy := [
+		"LA BATALLA HA TERMINADO",
+		"La galaxia está a salvo... por ahora.",
+		"Miles de invasores fueron derrotados y, contra todo pronóstico, sobreviviste.",
+		"Completaste los %d niveles" % Level.LAST_STAGE,
+		"",
+		"Que la fuerza y los FPS te acompañen.",
+		DEFAULT_FAREWELL,
+	]
+	for index in credit_copy.size():
+		var line := _label(credit_copy[index], CREDIT_FONT_SIZES[index], GOLD)
 		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		line.reparent(credits_background, false)
 		credit_lines.append(line)
@@ -451,6 +456,7 @@ func _layout_phone() -> void:
 	elif view == View.LEVELS:
 		_layout_phone_levels(area, portrait)
 	elif view == View.CREDITS:
+		phone_credits_area = area
 		_place(credits_background, Rect2(Vector2.ZERO, size))
 		_layout_credits()
 	else:
@@ -693,8 +699,14 @@ func _result() -> void:
 	_show(View.RESULT)
 
 
+func _credits_font(base: int) -> int:
+	return roundi(base * 1.25) if mobile_web else base
+
+
 func _begin_credits() -> void:
 	ending_elapsed = 0.0
+	for index in credit_lines.size():
+		credit_lines[index].add_theme_font_size_override("font_size", _credits_font(CREDIT_FONT_SIZES[index]))
 	credit_lines[4].text = "Puntuación final: %06d" % level.score
 	_set_credits_place("")
 	_show(View.CREDITS)
@@ -705,7 +717,7 @@ func _begin_credits() -> void:
 func _set_credits_place(place: String) -> void:
 	var line := credit_lines[-1]
 	line.text = DEFAULT_FAREWELL if place.is_empty() else "¡Felicitaciones!\nEn %s no son tan mancos. ¡Ganaste!" % place
-	line.add_theme_font_size_override("font_size", 39 if place.is_empty() else 31)
+	line.add_theme_font_size_override("font_size", _credits_font(CREDIT_FONT_SIZES[-1] if place.is_empty() else 31))
 
 
 func _city_from_web(arguments: Array) -> void:
@@ -717,16 +729,20 @@ func _city_from_web(arguments: Array) -> void:
 
 func _layout_credits() -> void:
 	var progress := clampf(ending_elapsed / CREDITS_TIME, 0.0, 1.0)
-	var offset := progress * (size.y * 0.80 + CREDIT_STOPS[-1])
-	var center := size.x * 0.5
+	var stops := PHONE_CREDIT_STOPS if mobile_web else CREDIT_STOPS
+	var offset := progress * (size.y * 0.80 + float(stops[-1]))
+	var center := phone_credits_area.get_center().x if mobile_web else size.x * 0.5
+	var line_width := minf(1060.0, phone_credits_area.size.x * 0.89) if mobile_web else 810.0
 	for i in range(credit_lines.size()):
 		var line := credit_lines[i]
-		var y: float = size.y * 0.89 + CREDIT_STOPS[i] - offset
+		var y: float = size.y * 0.89 + stops[i] - offset
+		var height: float = PHONE_CREDIT_HEIGHTS[i] if mobile_web else 108.0
 		var depth := clampf(y / size.y, 0.0, 1.0)
 		var scale_factor := lerpf(0.53, 1.07, depth)
-		line.visible = y > -72.0 and y < size.y + 72.0
+		var bleed := height * 0.67 if mobile_web else 72.0
+		line.visible = y > -bleed and y < size.y + bleed
 		line.modulate.a = smoothstep(12.0, 120.0, y) * (1.0 - smoothstep(0.96, 1.0, progress))
-		_place(line, Rect2(center - 405.0, y - 54.0, 810.0, 108.0))
+		_place(line, Rect2(center - line_width * 0.5, y - height * 0.5, line_width, height))
 		line.pivot_offset = line.size * 0.5
 		line.scale = Vector2(scale_factor * lerpf(0.85, 1.05, depth), scale_factor)
 

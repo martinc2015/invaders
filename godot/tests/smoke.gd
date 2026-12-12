@@ -339,6 +339,8 @@ func _run() -> void:
 		and game.credit_lines[5].text == "Que la fuerza y los FPS te acompañen."
 		and game.credit_lines[6].text.contains("no sos tan manco y ganaste!"),
 		"puntaje y despedida forman parte del mismo texto sin agradecimientos")
+	_check(game.credit_lines[0].get_theme_font_size("font_size") == 49
+		and game.credit_lines[6].get_theme_font_size("font_size") == 39, "los créditos de escritorio conservan el tamaño")
 	game._city_from_web(["Córdoba, Argentina"])
 	_check(game.credit_lines[6].text.contains("En Córdoba, Argentina no son tan mancos."),
 		"la ciudad aparece en la despedida sin alterar el resto del texto")
@@ -486,6 +488,13 @@ func _check_mobile(game: Control) -> void:
 	game.mobile_web = true
 	game._start()
 	_check_phone_layout(game)
+	game._begin_credits()
+	_check(game.credit_lines[0].get_theme_font_size("font_size") == 61
+		and game.credit_lines[6].get_theme_font_size("font_size") == 49, "los créditos en celular crecen 25%")
+	game._city_from_web(["Córdoba, Argentina"])
+	_check(game.credit_lines[6].get_theme_font_size("font_size") == 39
+		and game.credit_lines[6].text.contains("Córdoba, Argentina"), "el saludo con ubicación también crece en celular")
+	game._start()
 	_check(not game.art.reuse_space, "el escritorio mantiene las estrellas animadas")
 	game.art.enable_mobile_rendering()
 	game.art._process(0.0)
