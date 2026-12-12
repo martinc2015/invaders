@@ -29,10 +29,8 @@ var hints: Label
 var footer: Label
 var hud: HBoxContainer
 var score_label: Label
-var lives_label: Label
-var life_icon: TextureRect
+var life_icons: Array[TextureRect] = []
 var mobile_hint: Label
-var respawn_notice: Label
 var play: Button
 var mute: Button
 var pause: Button
@@ -74,23 +72,20 @@ func _ready() -> void:
 	add_child(hud)
 	score_label = _label("", 30, GOLD)
 	score_label.reparent(hud, false)
-	lives_label = _label("", 30, GOLD)
-	lives_label.reparent(hud, false)
-	life_icon = TextureRect.new()
-	life_icon.texture = art.ship_texture
-	life_icon.custom_minimum_size = Vector2(34, 20)
-	life_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	life_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	life_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	life_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	life_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	hud.add_child(life_icon)
+	for i in range(Level.STARTING_RESERVES):
+		var icon := TextureRect.new()
+		icon.texture = art.ship_texture
+		icon.custom_minimum_size = Vector2(30, 18)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		hud.add_child(icon)
+		life_icons.append(icon)
 	mobile_hint = _label("Tocá los lados para moverte · Disparo automático", 18, MUTED)
 	mobile_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	mobile_hint.visible = false
-	respawn_notice = _label("Perdiste una vida", 32, GOLD)
-	respawn_notice.add_theme_stylebox_override("normal", _style(Color("#101828ee"), Color("#aa7847"), 12, 2))
-	respawn_notice.visible = false
 
 	play = _button("JUGAR", 42, true)
 	play.pressed.connect(_start)
@@ -229,8 +224,6 @@ func _layout() -> void:
 		_place(footer, Rect2(17, y - 28, size.x - 34, 26))
 
 	var middle := top + field_size.y * 0.5
-	var notice_width := minf(430.0, field_size.x - 20.0)
-	_place(respawn_notice, Rect2(center - notice_width * 0.5, middle - 32, notice_width, 64))
 	_place(panel, Rect2(center - 335, middle - 124, 670, 248))
 	_place(result_title, Rect2(center - 330, middle - 102, 660, 76))
 	_place(result_detail, Rect2(center - 324, middle - 20, 648, 48))
@@ -258,7 +251,6 @@ func _show(next_view: View) -> void:
 	result_title.visible = overlay
 	result_detail.visible = overlay
 	next.visible = overlay
-	_sync_respawn_notice()
 	_update_hud()
 	_layout()
 	if overlay:
@@ -274,7 +266,9 @@ func _start() -> void:
 
 func _update_hud() -> void:
 	score_label.text = "PUNTOS %06d   " % level.score
-	lives_label.text = "%dx" % level.lives
+	for i in life_icons.size():
+		life_icons[i].visible = i < level.lives
+	hud.accessibility_description = "Naves de reserva: %d" % level.lives
 
 
 func _toggle_audio() -> void:
@@ -340,11 +334,6 @@ func _on_player_hit() -> void:
 	audio.explosion()
 
 
-func _sync_respawn_notice() -> void:
-	var losing_life := level.phase == Level.Phase.RESPAWNING and level.lives > 0
-	respawn_notice.visible = view == View.LIVE and losing_life and level.death_elapsed >= 0.18
-
-
 func _held(action: String) -> bool:
 	return held_keys.values().has(action) or held_touch.values().has(action) or held_mouse.has(action)
 
@@ -358,7 +347,6 @@ func _physics_process(delta: float) -> void:
 	mobile_nudge_time = maxf(0.0, mobile_nudge_time - delta)
 	level.step(delta, move, _held("fire") or mobile_web, MOBILE_LASER_INTERVAL if mobile_web else Level.LASER_INTERVAL)
 	_update_hud()
-	_sync_respawn_notice()
 	if level.phase == Level.Phase.LOST or level.phase == Level.Phase.WON:
 		_result()
 

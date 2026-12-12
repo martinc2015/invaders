@@ -200,7 +200,7 @@ func _draw_arena() -> void:
 		_draw_laser(shot, CORAL)
 	if level.phase == Level.Phase.RESPAWNING:
 		_draw_player_blast(level.death_center, level.death_elapsed)
-	elif level.lives > 0 and (level.immunity <= 0.0 or fmod(level.immunity * 13, 2) < 1):
+	elif not level.final_hit and (level.immunity <= 0.0 or fmod(level.immunity * 13, 2) < 1):
 		var tail := Rect2(level.ship.get_center() + Vector2(-18, 6), Vector2(36, 28))
 		draw_texture_rect(star_glow, tail, false, Color(0.64, 0.9, 1.0, 0.92))
 		draw_texture_rect(ship_texture, level.ship, false)

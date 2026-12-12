@@ -14,13 +14,14 @@ const LASER_INTERVAL := 0.185
 const PLAYER_BLAST_TIME := 0.55
 const RESPAWN_TIME := 1.45
 const RESPAWN_IMMUNITY := 1.35
+const STARTING_RESERVES := 3
 const SHIP_START := Vector2((FIELD.x - SHIP_SIZE.x) * 0.5, 472)
 const SHIELD_PATTERN := ["..###..", ".#####.", "#######", "##...##"]
 
 enum Phase { PLAYING, RESPAWNING, WON, LOST }
 var phase := Phase.PLAYING
 var score := 0
-var lives := 3
+var lives := STARTING_RESERVES  # Spare ships; does not count the one in play.
 var defeat := ""
 var ship := Rect2()
 var fleet: Array[Dictionary] = []
@@ -34,13 +35,14 @@ var laser_delay := 0.0
 var bomb_delay := 0.0
 var death_center := Vector2.ZERO
 var death_elapsed := 0.0
+var final_hit := false
 var rng := RandomNumberGenerator.new()
 
 
 func reset() -> void:
 	phase = Phase.PLAYING
 	score = 0
-	lives = 3
+	lives = STARTING_RESERVES
 	defeat = ""
 	ship = Rect2(SHIP_START, SHIP_SIZE)
 	fleet.clear()
@@ -54,6 +56,7 @@ func reset() -> void:
 	bomb_delay = 1.2
 	death_center = Vector2.ZERO
 	death_elapsed = 0.0
+	final_hit = false
 	for row in range(4):
 		for column in range(7):
 			fleet.append({
@@ -197,7 +200,9 @@ func _advance_bombs(delta: float) -> void:
 		if not hit.has("player"):
 			shields.erase(hit)
 			continue
-		lives -= 1
+		final_hit = lives == 0
+		if not final_hit:
+			lives -= 1
 		death_center = ship.get_center()
 		death_elapsed = 0.0
 		phase = Phase.RESPAWNING
@@ -210,7 +215,7 @@ func _advance_bombs(delta: float) -> void:
 func _advance_respawn(delta: float) -> void:
 	# Only the destruction animation advances. The wave, shields and score stay put.
 	death_elapsed += delta
-	if lives <= 0:
+	if final_hit:
 		if death_elapsed >= PLAYER_BLAST_TIME:
 			_lose("Te quedaste sin vidas.")
 		return
