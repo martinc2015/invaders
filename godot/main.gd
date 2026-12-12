@@ -56,7 +56,6 @@ enum View { COVER, LIVE, PAUSED, RESULT, STAGE_CLEAR, CREDITS, LEVELS }
 var view := View.COVER
 var stage_clear_delay := 0.0
 var ending_elapsed := 0.0
-var credits_done := false
 var highest_unlocked := 1
 var level := Level.new()
 var art := Art.new()
@@ -408,8 +407,7 @@ func _show(next_view: View) -> void:
 	for stage_button in level_buttons:
 		stage_button.visible = selector
 	levels_back.visible = selector
-	next.z_index = 2 if credits else 0
-	next.visible = overlay or (credits and credits_done)
+	next.visible = overlay
 	_update_hud()
 	_layout()
 	if overlay:
@@ -529,7 +527,7 @@ func _continue_or_restart() -> void:
 			_show(View.LIVE)
 	elif view == View.PAUSED:
 		_show(View.LIVE)
-	elif view == View.RESULT or (view == View.CREDITS and credits_done):
+	elif view == View.RESULT:
 		_show(View.COVER)
 		if web == null:
 			play.grab_focus()
@@ -557,9 +555,7 @@ func _result() -> void:
 
 func _begin_credits() -> void:
 	ending_elapsed = 0.0
-	credits_done = false
 	credit_lines[4].text = "Puntuación final: %06d" % level.score
-	next.text = "OK"
 	_show(View.CREDITS)
 
 
@@ -572,12 +568,11 @@ func _layout_credits() -> void:
 		var y: float = size.y * 0.89 + CREDIT_STOPS[i] - offset
 		var depth := clampf(y / size.y, 0.0, 1.0)
 		var scale_factor := lerpf(0.53, 1.07, depth)
-		line.visible = not credits_done and y > -72.0 and y < size.y + 72.0
+		line.visible = y > -72.0 and y < size.y + 72.0
 		line.modulate.a = smoothstep(12.0, 120.0, y) * (1.0 - smoothstep(0.96, 1.0, progress))
 		_place(line, Rect2(center - 405.0, y - 54.0, 810.0, 108.0))
 		line.pivot_offset = line.size * 0.5
 		line.scale = Vector2(scale_factor * lerpf(0.85, 1.05, depth), scale_factor)
-	_place(next, Rect2(center - 118.0, size.y * 0.55, 236.0, 66.0))
 
 func _hold_mouse(action: String, active: bool) -> void:
 	if active and view == View.LIVE and level.phase == Level.Phase.PLAYING:
@@ -607,13 +602,13 @@ func _held(action: String) -> bool:
 
 func _physics_process(delta: float) -> void:
 	if view == View.CREDITS:
-		if not credits_done:
-			ending_elapsed += delta
-			credits_done = ending_elapsed >= CREDITS_TIME
+		ending_elapsed += delta
+		if ending_elapsed >= CREDITS_TIME:
+			_show(View.COVER)
+			if web == null:
+				play.grab_focus()
+		else:
 			_layout_credits()
-			if credits_done:
-				next.show()
-				next.grab_focus()
 		return
 	if view == View.STAGE_CLEAR:
 		stage_clear_delay -= delta
@@ -696,7 +691,7 @@ func _input(event: InputEvent) -> void:
 			_start()
 		get_viewport().set_input_as_handled()
 		return
-	if (view == View.RESULT or view == View.STAGE_CLEAR or (view == View.CREDITS and credits_done)) and (key == KEY_ENTER or key == KEY_KP_ENTER) and event.pressed and not event.echo:
+	if (view == View.RESULT or view == View.STAGE_CLEAR) and (key == KEY_ENTER or key == KEY_KP_ENTER) and event.pressed and not event.echo:
 		_continue_or_restart()
 		get_viewport().set_input_as_handled()
 		return

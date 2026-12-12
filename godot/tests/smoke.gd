@@ -348,12 +348,11 @@ func _run() -> void:
 	await _key(KEY_ENTER, false)
 	_check(game.view == game.View.CREDITS and not game.next.visible, "Enter no vuelve al menú antes de que pasen los créditos")
 	game._physics_process(15.0)
-	_check(game.credit_lines[8].visible and not game.next.visible, "la despedida sube antes de mostrar OK")
+	_check(game.credit_lines[8].is_visible_in_tree() and not game.next.visible, "la despedida sube sin mostrar ningún botón")
 	game._physics_process(3.0)
-	_check(game.next.visible and game.next.text == "OK" and not game.credit_lines[8].visible, "los créditos terminan y aparece OK")
-	game.next.pressed.emit()
-	_check(game.view == game.View.COVER and game.play.visible and not game.credits_background.visible,
-		"OK vuelve al menú principal sin empezar otra partida")
+	_check(game.view == game.View.COVER and game.play.visible and game.levels_menu.visible
+		and not game.credits_background.visible and not game.next.visible,
+		"al terminar los créditos vuelve automáticamente al menú sin mostrar OK")
 	game.levels_menu.pressed.emit()
 	_check(game.level_buttons.all(func(button): return not button.disabled), "al llegar al cuarto, todos los niveles quedan accesibles")
 	game.level_buttons[2].pressed.emit()
