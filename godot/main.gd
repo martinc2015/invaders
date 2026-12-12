@@ -103,6 +103,9 @@ var mobile_hint: Label
 var play: Button
 var levels_menu: Button
 var level_buttons: Array[Button] = []
+var level_numbers: Array[Label] = []
+var level_names: Array[Label] = []
+var level_locks: Array[Label] = []
 var levels_back: Button
 var mute: Button
 var pause: Button
@@ -203,6 +206,16 @@ func _ready() -> void:
 		stage_button.add_theme_stylebox_override("disabled", _style(Color("#25293e"), Color("#424963"), 8, 1))
 		stage_button.pressed.connect(_start_selected.bind(stage))
 		level_buttons.append(stage_button)
+		var number := _label(str(stage), 26, MINT)
+		var name := _label(String(Level.STAGE_NAMES[stage - 1]).to_upper(), 26, WHITE)
+		var locked := _label("BLOQUEADO", 19, MUTED)
+		name.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		locked.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		for column in [number, name, locked]:
+			column.reparent(stage_button, false)
+		level_numbers.append(number)
+		level_names.append(name)
+		level_locks.append(locked)
 	levels_back = _button("Volver", 25)
 	levels_back.pressed.connect(_close_levels)
 
@@ -384,6 +397,9 @@ func _layout() -> void:
 		_place(result_detail, Rect2(center - 335, selector_top + 70, 670, 33))
 		for index in level_buttons.size():
 			_place(level_buttons[index], Rect2(center - 280, selector_top + 118 + index * 57, 560, 49))
+			_place(level_numbers[index], Rect2(20, 0, 44, 49))
+			_place(level_names[index], Rect2(78, 0, 304, 49))
+			_place(level_locks[index], Rect2(400, 0, 138, 49))
 		_place(levels_back, Rect2(center - 100, selector_top + 355, 200, 52))
 	_sync_web_play()
 
@@ -459,9 +475,12 @@ func _open_levels() -> void:
 	_read_unlocked()
 	for index in level_buttons.size():
 		var stage_button := level_buttons[index]
-		var name := String(Level.STAGE_NAMES[index]).to_upper()
 		stage_button.disabled = index >= highest_unlocked
-		stage_button.text = "%d  ·  %s%s" % [index + 1, name, "  ·  BLOQUEADO" if stage_button.disabled else ""]
+		var disabled_color := Color("#959cc2")
+		level_numbers[index].add_theme_color_override("font_color", disabled_color if stage_button.disabled else MINT)
+		level_names[index].add_theme_color_override("font_color", disabled_color if stage_button.disabled else WHITE)
+		level_locks[index].visible = stage_button.disabled
+		stage_button.accessibility_description = "Nivel %d: %s%s" % [index + 1, Level.STAGE_NAMES[index], ", bloqueado" if stage_button.disabled else ""]
 		stage_button.tooltip_text = "Llegá a este nivel para desbloquearlo." if stage_button.disabled else "Empezar una partida en este nivel."
 	result_title.text = "NIVELES"
 	result_title.add_theme_font_size_override("font_size", 52)

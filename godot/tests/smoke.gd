@@ -57,6 +57,16 @@ func _run() -> void:
 	await _key(KEY_ENTER, false)
 	_check(game.view == game.View.LEVELS and not game.level_buttons[0].disabled and game.level_buttons[1].disabled
 		and game.level_buttons[2].disabled and game.level_buttons[3].disabled, "solo el nivel 1 está habilitado al inicio")
+	var columns_align := true
+	for index in game.level_buttons.size():
+		var number: Label = game.level_numbers[index]
+		var name: Label = game.level_names[index]
+		columns_align = columns_align and number.get_global_rect().position.x == game.level_numbers[0].get_global_rect().position.x
+		columns_align = columns_align and name.get_global_rect().position.x == game.level_names[0].get_global_rect().position.x
+		columns_align = columns_align and number.text == str(index + 1) and name.horizontal_alignment == HORIZONTAL_ALIGNMENT_LEFT
+	_check(columns_align, "los cuatro números y nombres arrancan en dos columnas fijas")
+	_check(not game.level_locks[0].visible and game.level_locks[1].visible
+		and game.level_names[1].mouse_filter == Control.MOUSE_FILTER_IGNORE, "bloqueado queda a la derecha sin interferir con el botón")
 	game._start_selected(2)
 	_check(game.view == game.View.LEVELS, "no se puede entrar a un nivel bloqueado")
 	await _key(KEY_DOWN, true)
