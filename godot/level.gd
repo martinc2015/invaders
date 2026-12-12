@@ -8,7 +8,11 @@ signal player_hit
 const FIELD := Vector2(960, 520)
 const DEFENSE := 450.0
 const FLEET_SIZE := 28
-const LAST_STAGE := 2
+const LAST_STAGE := 3
+const STAGE_NAMES := ["Órbita Cero", "Nebulosa Violeta", "Cinturón Carmesí"]
+const FLEET_SPEED := [1.0, 1.18, 1.33]
+const FIRST_BOMB_DELAY := [1.2, 1.0, 0.88]
+const BOMB_CADENCE := [Vector2(1.0, 1.27), Vector2(0.80, 1.04), Vector2(0.72, 0.92)]
 const BLAST_TIME := 0.32
 const SHIP_SIZE := Vector2(52, 29)
 const LASER_INTERVAL := 0.185
@@ -64,7 +68,7 @@ func next_stage() -> bool:
 func _load_wave() -> void:
 	phase = Phase.PLAYING
 	raider.clear()
-	raider_arrival = rng.randf_range(4.0, 8.0) if stage == 2 else 0.0
+	raider_arrival = rng.randf_range(4.0, 8.0) if stage > 1 else 0.0
 	raider_reload = 0.0
 	raider_clock = 0.0
 	defeat = ""
@@ -77,23 +81,36 @@ func _load_wave() -> void:
 	direction = 1
 	immunity = 0.0
 	laser_delay = 0.0
-	bomb_delay = 1.0 if stage == 2 else 1.2
+	bomb_delay = FIRST_BOMB_DELAY[stage - 1]
 	death_center = Vector2.ZERO
 	death_elapsed = 0.0
 	final_hit = false
 	for row in range(4):
-		for column in range(7):
-			fleet.append({
-				"rect": Rect2(119 + column * 107 + (22 if row % 2 else 0), 61 + row * 50, 49, 30)
-					if stage == 2 else Rect2(143 + column * 101, 48 + row * 54, 49, 30),
-				"row": row,
-				"column": column,
-			})
-	for left in [196, 631]:
+		for column in range(_fleet_columns()):
+			var base: Vector2
+			match stage:
+				2:
+					base = Vector2(119 + column * 107 + (22 if row % 2 else 0), 61 + row * 50)
+				3:
+					base = Vector2(106 + column * 94 + (13 if row % 2 else 0), 62 + row * 49)
+				_:
+					base = Vector2(143 + column * 101, 48 + row * 54)
+			fleet.append({"rect": Rect2(base, Vector2(49, 30)), "row": row, "column": column})
+	var shield_origins := [196, 414, 631] if stage == 1 else [196, 631]
+	for left in shield_origins:
 		for row in range(SHIELD_PATTERN.size()):
 			for column in range(7):
 				if SHIELD_PATTERN[row][column] == "#":
 					shields.append({"rect": Rect2(left + column * 19, 370 + row * 18, 19, 18)})
+
+
+func _fleet_columns() -> int:
+	return 8 if stage == 3 else 7
+
+
+func fleet_speed() -> float:
+	var initial_size := 4 * _fleet_columns()
+	return (55.0 + (initial_size - fleet.size()) * 3.2) * FLEET_SPEED[stage - 1]
 
 
 func fire(interval := LASER_INTERVAL) -> void:
@@ -126,7 +143,7 @@ func step(delta: float, move: float, firing: bool, fire_interval := LASER_INTERV
 		fire(fire_interval)
 
 	_move_fleet(delta)
-	if stage == 2:
+	if stage > 1:
 		_move_raider(delta)
 	_advance_lasers(delta)
 	if fleet.is_empty():
@@ -144,8 +161,7 @@ func step(delta: float, move: float, firing: bool, fire_interval := LASER_INTERV
 
 
 func _move_fleet(delta: float) -> void:
-	var speed := (55.0 + (FLEET_SIZE - fleet.size()) * 3.2) * (1.18 if stage == 2 else 1.0)
-	var stride := direction * speed * delta
+	var stride := direction * fleet_speed() * delta
 	var bounce := false
 	for alien in fleet:
 		if alien.rect.position.x + stride < 22 or alien.rect.end.x + stride > FIELD.x - 22:
@@ -168,7 +184,8 @@ func _fleet_fire(delta: float) -> void:
 	var shooters := front.values()
 	var source: Rect2 = shooters[rng.randi_range(0, shooters.size() - 1)]
 	bombs.append(Rect2(source.get_center().x - 4, source.end.y, 8, 15))
-	bomb_delay = rng.randf_range(0.80, 1.04) if stage == 2 else rng.randf_range(1.0, 1.27)
+	var cadence: Vector2 = BOMB_CADENCE[stage - 1]
+	bomb_delay = rng.randf_range(cadence.x, cadence.y)
 
 
 func _move_raider(delta: float) -> void:

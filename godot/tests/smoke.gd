@@ -49,13 +49,17 @@ func _run() -> void:
 		"flechas hacia cada lado dibujadas sin depender de la fuente")
 	_check(game.left.tooltip_text == "Mover a la izquierda" and game.right.tooltip_text == "Mover a la derecha", "descripción accesible de los controles laterales")
 	var theme: AudioStreamOggVorbis = game.audio.music.stream
-	_check(not game.audio.music.playing and theme.loop and theme.get_length() > 130.0,
-		"la pista adjunta completa espera a JUGAR y se repite")
+	_check(game.audio.music.playing and theme.loop and theme.get_length() > 130.0,
+		"la pista adjunta completa empieza en portada y se repite")
+	game.mute.pressed.emit()
+	_check(not game.audio.music.playing, "silenciar en portada detiene la música")
+	game.mute.pressed.emit()
+	_check(game.audio.music.playing, "activar sonido en portada vuelve a reproducir la música")
 	await _key(KEY_ENTER, true)
 	await _key(KEY_ENTER, false)
 	_check(game.view == game.View.LIVE and not game.play.visible, "Enter va directo de portada a nivel")
-	_check(game.audio.music.playing and not game.audio.music.stream_paused, "la música empieza al jugar")
-	_check(level.lives == 3 and level.fleet.size() == 28 and level.shields.size() == 38, "primer nivel, tres reservas, 28 naves y dos escudos")
+	_check(game.audio.music.playing and not game.audio.music.stream_paused, "la música de portada sigue al jugar")
+	_check(level.lives == 3 and level.fleet.size() == 28 and level.shields.size() == 57, "primer nivel, tres reservas, 28 naves y tres escudos")
 	_check(_shown_reserves(game) == 3 and game.life_icons.all(func(icon): return icon.texture == game.art.ship_texture),
 		"se ven tres íconos pequeños de la nave del jugador")
 	game._physics_process(1.0 / 60.0)
@@ -102,8 +106,11 @@ func _run() -> void:
 	game.next.pressed.emit()
 	_check(game.audio.music.playing and not game.audio.music.stream_paused, "continuar reanuda la música")
 	_check(game.view == game.View.LIVE and level.lives == 3, "continuar conserva el estado")
+	var sound_box := game.mute.get_rect() as Rect2
 	game.mute.pressed.emit()
 	_check(not game.audio.sound_on and game.mute.text == "Sonido: no", "el botón desactiva el sonido")
+	_check(game.mute.get_rect() == sound_box and game.mute.size.x >= game.mute.get_combined_minimum_size().x + 10,
+		"el recuadro de sonido no se deforma al cambiar a no")
 	_check(not game.audio.music.playing, "silenciar detiene la música")
 	game.mute.pressed.emit()
 	_check(game.audio.sound_on and game.audio.laser.stream.data != game.audio.blast.stream.data, "PCM de disparo y explosión distintos")
@@ -117,7 +124,7 @@ func _run() -> void:
 	level.ship.position.x = 243 - level.ship.size.x * 0.5
 	level.fire()
 	_advance(level, 16)
-	_check(level.shields.size() == 37 and level.lasers.is_empty() and level.score == 0, "disparo propio quita un segmento al primer impacto")
+	_check(level.shields.size() == 56 and level.lasers.is_empty() and level.score == 0, "disparo propio quita un segmento al primer impacto")
 	_check(not _segment_exists(level, 234, 406) and _segment_exists(level, 234, 388), "impacto propio va de abajo hacia arriba")
 	level.fire()
 	_advance(level, 16)
@@ -125,7 +132,7 @@ func _run() -> void:
 	_advance(level, 16)
 	level.fire()
 	_advance(level, 14)
-	_check(level.shields.size() == 35 and not level.lasers.is_empty() and level.lasers[0].end.y < 370, "un disparo posterior atraviesa la brecha")
+	_check(level.shields.size() == 54 and not level.lasers.is_empty() and level.lasers[0].end.y < 370, "un disparo posterior atraviesa la brecha")
 
 	level.reset()
 	level.bomb_delay = 99
@@ -133,7 +140,7 @@ func _run() -> void:
 	for hit in range(3):
 		level.bombs.append(Rect2(691, 340, 8, 15))
 		_advance(level, 30)
-	_check(level.shields.size() == 35 and level.lives == 3 and level.bombs.is_empty(), "tres bombas se consumen en tres segmentos antes de herir")
+	_check(level.shields.size() == 54 and level.lives == 3 and level.bombs.is_empty(), "tres bombas se consumen en tres segmentos antes de herir")
 	level.bombs.append(Rect2(691, 340, 8, 15))
 	_advance(level, 43)
 	_check(level.lives == 2, "una bomba atraviesa la brecha y resta una vida")
@@ -149,12 +156,14 @@ func _run() -> void:
 	level.fleet[0].rect.position.y = Level.DEFENSE
 	game._physics_process(1.0 / 60.0)
 	_check(game.view == game.View.RESULT and game.result_title.text == "GAME OVER", "cruzar la defensa muestra Game Over")
-	_check(not game.audio.music.playing, "Game Over detiene la música")
+	_check(game.audio.music.playing and game.audio.music.stream == theme, "la misma pista sigue en Game Over")
 	game.next.pressed.emit()
 	_check(game.view == game.View.COVER and game.play.visible and not game.hud.visible, "el botón de Game Over vuelve al menú principal")
+	_check(game.audio.music.stream == theme and game.audio.music.playing, "la pista sigue al volver al menú")
 	game.play.pressed.emit()
-	_check(level.lives == 3 and level.shields.size() == 38 and game.view == game.View.LIVE, "Jugar inicia una partida nueva con tres reservas")
+	_check(level.lives == 3 and level.shields.size() == 57 and game.view == game.View.LIVE, "Jugar inicia una partida nueva con tres reservas")
 
+	level.ship.position.x = 352.0
 	level.fleet.clear()
 	level.fleet.append({"rect": Rect2(level.ship.position.x, 358, 49, 30), "row": 0, "column": 0})
 	level.fire()
@@ -187,7 +196,7 @@ func _run() -> void:
 	_check(level.fleet[0].rect.position.x - start_two > wave_one.fleet[0].rect.position.x - start_one,
 		"la formación del nivel 2 es más rápida")
 	_check(level.raider_arrival > 0.0 and level.raider_arrival <= 8.0 and wave_one.raider.is_empty(),
-		"la nave sorpresa queda programada solo para el nivel 2")
+		"la nave sorpresa no aparece en el primer nivel")
 	level.bomb_delay = 99.0
 	level.raider_arrival = 0.0
 	var old_bomb_count := level.bombs.size()
@@ -207,11 +216,26 @@ func _run() -> void:
 	level.fire()
 	_advance(level, 44)
 	game._physics_process(1.0 / 60.0)
-	_check(game.view == game.View.RESULT and game.result_title.text == "¡Victoria!" and level.stage == 2,
-		"ganar nivel 2 da la victoria final sin esperar a la nave opcional")
+	_check(game.view == game.View.STAGE_CLEAR and game.result_detail.text.contains("Pasaste el nivel 2"),
+		"el nivel 2 termina sin esperar a la nave opcional y anuncia el nivel 3")
+	game.next.pressed.emit()
+	_check(game.view == game.View.LIVE and level.stage == 3 and level.score == 180 and level.lives == 2
+		and level.fleet.size() == 32 and level.shields.size() == 38 and game.art._in_crimson(),
+		"el tercer nivel es carmesí, tiene 32 enemigos, dos escudos y conserva la partida")
+	_check(Level.FLEET_SPEED[2] > Level.FLEET_SPEED[1] and Level.BOMB_CADENCE[2].y < Level.BOMB_CADENCE[1].y,
+		"la última flota se mueve y dispara más seguido")
+	_check(game.art.RED_SHIELD[1].r > game.art.RED_SHIELD[1].g * 2.0, "los escudos del nivel 3 son rojos")
+	_check(game.audio.music.stream == theme and game.audio.music.playing, "el tema continúa también en el tercer nivel")
+	level.fleet = [{"rect": Rect2(455, 348, 49, 30), "row": 0, "column": 0}]
+	level.laser_delay = 0.0
+	level.fire()
+	_advance(level, 44)
+	game._physics_process(1.0 / 60.0)
+	_check(game.view == game.View.RESULT and game.result_title.text == "¡Victoria!" and level.stage == 3,
+		"la victoria final llega recién al completar el tercer nivel")
 	game.next.pressed.emit()
 	_check(game.view == game.View.LIVE and level.stage == 1 and level.lives == 3 and level.fleet.size() == 28
-		and level.shields.size() == 38 and level.score == 0, "volver a jugar empieza desde cero")
+		and level.shields.size() == 57 and level.score == 0, "volver a jugar empieza desde cero")
 	_check(game.audio.music.stream == theme and game.audio.music.playing, "volver a jugar inicia otra vez la pista adjunta")
 
 	level.bomb_delay = 99

@@ -212,11 +212,13 @@ func _layout() -> void:
 	var bar := top - compact_bar if view != View.COVER else maxf(14, y * 0.025)
 	var hud_height := 42.0 if compact else 54.0
 	var button_height := 38.0 if compact else 49.0
-	var button_width := 111.0 if compact else 132.0
+	var mute_width := 132.0 if compact else 152.0
+	var pause_width := 88.0 if compact else 105.0
+	var mute_x := (size.x - mute_width - 24.0) if view == View.COVER else (x + field_size.x - mute_width - 14.0)
 	_place(hud, Rect2(x, bar, field_size.x - (150 if compact else 185), hud_height))
 	_place(mobile_hint, Rect2(x, top + field_size.y + 5, field_size.x, 26))
-	_place(mute, Rect2((size.x - 156) if view == View.COVER else (art.field_offset.x + field_size.x - button_width - 14), bar, button_width, button_height))
-	_place(pause, Rect2(art.field_offset.x + field_size.x - (button_width + 116), bar, 88 if compact else 105, button_height))
+	_place(mute, Rect2(mute_x, bar, mute_width, button_height))
+	_place(pause, Rect2(mute_x - pause_width - 12.0, bar, pause_width, button_height))
 
 	var touch_height := 43.0 if compact else 53.0
 	var touch_margin := 72.0 if compact else 96.0
@@ -248,7 +250,7 @@ func _layout() -> void:
 
 func _show(next_view: View) -> void:
 	view = next_view
-	audio.sync_music(view == View.LIVE or view == View.STAGE_CLEAR, view == View.PAUSED)
+	_sync_music()
 	_clear_input()
 	var cover := view == View.COVER
 	var overlay := view == View.PAUSED or view == View.RESULT or view == View.STAGE_CLEAR
@@ -287,13 +289,17 @@ func _update_hud() -> void:
 	hud.accessibility_description = "Naves de reserva: %d" % level.lives
 
 
+func _sync_music() -> void:
+	audio.sync_music(view in [View.COVER, View.LIVE, View.STAGE_CLEAR, View.RESULT], view == View.PAUSED)
+
+
 func _toggle_audio() -> void:
 	audio.sound_on = not audio.sound_on
 	mute.text = "Sonido: sí" if audio.sound_on else "Sonido: no"
 	if not audio.sound_on:
 		audio.laser.stop()
 		audio.blast.stop()
-	audio.sync_music(view == View.LIVE or view == View.STAGE_CLEAR, view == View.PAUSED)
+	_sync_music()
 	if view == View.LIVE:
 		mute.release_focus()
 
@@ -330,8 +336,8 @@ func _result() -> void:
 		stage_clear_delay = STAGE_CLEAR_TIME
 		result_title.add_theme_font_size_override("font_size", 54)
 		result_title.text = "¡Felicitaciones!"
-		result_detail.text = "Pasaste el nivel 1. Ahora: Nebulosa Violeta."
-		next.text = "Ir al nivel 2"
+		result_detail.text = "Pasaste el nivel %d. Ahora: %s." % [level.stage, Level.STAGE_NAMES[level.stage]]
+		next.text = "Ir al nivel %d" % (level.stage + 1)
 		_show(View.STAGE_CLEAR)
 		return
 	result_title.text = "¡Victoria!" if won else "GAME OVER"
