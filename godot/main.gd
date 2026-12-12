@@ -379,8 +379,8 @@ func _layout() -> void:
 
 
 func _show(next_view: View) -> void:
-	if view == View.CREDITS and next_view != View.CREDITS and web != null and web.invadersCloseCityChoice != null:
-		web.invadersCloseCityChoice()
+	if view == View.CREDITS and next_view != View.CREDITS and web != null and web.invadersCancelCityLookup != null:
+		web.invadersCancelCityLookup()
 	view = next_view
 	_sync_music()
 	_clear_input()
@@ -561,8 +561,8 @@ func _begin_credits() -> void:
 	credit_lines[4].text = "Puntuación final: %06d" % level.score
 	_set_credits_place("")
 	_show(View.CREDITS)
-	if web != null and web.invadersOpenCityChoice != null:
-		web.invadersOpenCityChoice()
+	if web != null and web.invadersLookupCity != null:
+		web.invadersLookupCity()
 
 
 func _set_credits_place(place: String) -> void:

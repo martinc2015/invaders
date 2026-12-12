@@ -26,14 +26,13 @@
     #fullscreen[aria-pressed="true"] .shrink { display: inline; }
     #status { position: absolute; inset: 0; z-index: 3; pointer-events: none; display: grid; place-items: center; margin: 0; padding: 1.5rem;
       color: #f5f4ff; background: #080b1c; text-align: center; font: 600 1rem system-ui, sans-serif; }
-    #city-choice { position: absolute; z-index: 4; inset: max(12px, env(safe-area-inset-top)) 12px auto;
-      max-width: 29rem; margin-inline: auto; padding: 0.85rem 1rem; border: 1px solid #7487b5;
-      border-radius: .55rem; background: #141b33; color: #f5f4ff; font: .95rem system-ui, sans-serif; }
-    #city-choice p { margin: .3rem 0 .7rem; }
-    #city-choice a { color: #a8ebff; }
-    #city-choice button { min-height: 40px; padding: .35rem .65rem; border-radius: .35rem;
-      border: 1px solid #7487b5; background: #22314e; color: #f5f4ff; font: inherit; cursor: pointer; }
-    #city-choice button:focus-visible { outline: 2px solid #8ff8d3; outline-offset: 2px; }
+    #city-privacy { position: absolute; z-index: 3; inset: max(10px, env(safe-area-inset-top)) auto auto
+      calc(max(8px, env(safe-area-inset-left)) + clamp(27px, 5.8svh, 39px) + 8px);
+      max-width: min(15rem, calc(100% - 108px)); color: #d0d8f1; font: .75rem system-ui, sans-serif; }
+    #city-privacy summary { width: fit-content; padding: .35rem; cursor: pointer; }
+    #city-privacy div { padding: .5rem; border: 1px solid #7487b5; border-radius: .4rem; background: #141b33; }
+    #city-privacy p { margin: 0 0 .45rem; }
+    #city-privacy a { color: #a8ebff; }
     [hidden] { display: none !important; }
   </style>
   $GODOT_HEAD_INCLUDE
@@ -51,13 +50,13 @@
         <path class="shrink" d="M3 9h6V3m6 0v6h6m0 6h-6v6m-6 0v-6H3"/>
       </svg>
     </button>
-    <section id="city-choice" aria-labelledby="city-title" hidden>
-      <strong id="city-title">¿Un final con tu ciudad?</strong>
-      <p>Si aceptás, GeoJS usa tu IP para estimar tu ciudad. El juego no guarda esos datos.
-        <a href="https://www.geojs.io/privacy/" target="_blank" rel="noopener noreferrer">Privacidad</a></p>
-      <button id="city-yes" type="button">Usar mi ciudad</button>
-      <button id="city-no" type="button">Seguir sin ubicación</button>
-    </section>
+    <details id="city-privacy" hidden>
+      <summary>Ubicación por IP</summary>
+      <div>
+        <p>Al ganar, <a href="https://www.geojs.io/privacy/" target="_blank" rel="noopener noreferrer">GeoJS</a> estima tu ciudad por IP para el saludo final. El juego no guarda tu IP ni tu ciudad.</p>
+        <label><input id="city-enabled" type="checkbox" checked> Personalizar el saludo</label>
+      </div>
+    </details>
     <p id="status" role="status">Cargando Órbita Cero…</p>
   </main>
 
@@ -87,6 +86,8 @@
       const show = visible && typeof window.invadersPlay === "function";
       const firstAppearance = play.hidden && show;
       play.hidden = !show;
+      cityPrivacy.hidden = !show;
+      if (!show) cityPrivacy.open = false;
       if (firstAppearance) {
         status.hidden = true;
         if (document.activeElement === document.body) play.focus({ preventScroll: true });
@@ -101,28 +102,24 @@
       levels.hidden = !(visible && typeof window.invadersLevels === "function");
     };
 
-    const cityChoice = document.querySelector("#city-choice");
-    let cityChoiceTimer;
+    const cityPrivacy = document.querySelector("#city-privacy");
+    const cityEnabled = document.querySelector("#city-enabled");
+    const citySetting = "invaders-city-ending-v1";
     let cityLookup;
 
-    window.invadersCloseCityChoice = () => {
-      clearTimeout(cityChoiceTimer);
-      cityChoice.hidden = true;
-      if (cityChoice.contains(document.activeElement)) canvas.focus({ preventScroll: true });
+    try { cityEnabled.checked = localStorage.getItem(citySetting) !== "off"; } catch (_) {}
+    cityEnabled.addEventListener("change", () => {
+      try { localStorage.setItem(citySetting, cityEnabled.checked ? "on" : "off"); } catch (_) {}
+    });
+
+    window.invadersCancelCityLookup = () => {
       cityLookup?.abort();
       cityLookup = undefined;
     };
 
-    window.invadersOpenCityChoice = () => {
-      window.invadersCloseCityChoice();
-      cityChoice.hidden = false;
-      cityChoiceTimer = setTimeout(window.invadersCloseCityChoice, 10500);
-    };
-
-    document.querySelector("#city-no").addEventListener("click", window.invadersCloseCityChoice);
-    document.querySelector("#city-yes").addEventListener("click", async () => {
-      if (cityChoice.hidden) return;
-      window.invadersCloseCityChoice();
+    window.invadersLookupCity = async () => {
+      window.invadersCancelCityLookup();
+      if (!cityEnabled.checked) return;
       const controller = new AbortController();
       cityLookup = controller;
       const deadline = setTimeout(() => controller.abort(), 2500);
@@ -139,12 +136,13 @@
           return /^[\p{L}\p{M} .’'\-]{1,40}$/u.test(value) ? value : "";
         };
         const town = placeName(city);
+        if (!/\p{L}/u.test(town)) return;
         const code = typeof countryCode === "string" && /^[A-Z]{2}$/.test(countryCode) ? countryCode : "";
         const localized = code && typeof Intl.DisplayNames === "function"
           ? new Intl.DisplayNames(["es"], {type: "region", fallback: "none"}).of(code) : country;
         const nation = placeName(localized) || placeName(country);
-        const place = town && nation && town.toLocaleLowerCase() !== nation.toLocaleLowerCase()
-          ? town + ", " + nation : town || nation;
+        const place = nation && town.toLocaleLowerCase() !== nation.toLocaleLowerCase()
+          ? town + ", " + nation : town;
         if (!controller.signal.aborted && place && place.length <= 57) window.invadersCreditsPlace?.(place);
       } catch (_) {
         // Missing location, network failure or timeout: keep the original ending.
@@ -152,7 +150,7 @@
         clearTimeout(deadline);
         if (cityLookup === controller) cityLookup = undefined;
       }
-    });
+    };
 
     const progressKey = "invaders-level-unlocked-v1";
     window.invadersReadProgress = limit => {
@@ -216,7 +214,7 @@
       canvas.focus({ preventScroll: true });
     });
     document.addEventListener("keydown", event => {
-      if (play.hidden || levels.hidden || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (play.hidden || levels.hidden || cityPrivacy.contains(event.target) || event.altKey || event.ctrlKey || event.metaKey) return;
       const target = event.key === "ArrowUp" ? play : event.key === "ArrowDown" ? levels : null;
       if (target === null) return;
       event.preventDefault();
