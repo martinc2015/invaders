@@ -47,11 +47,13 @@ func _run() -> void:
 	await _key(KEY_ENTER, false)
 	_check(game.view == game.View.LIVE and not game.play.visible, "Enter va directo de portada a nivel")
 	_check(level.lives == 3 and level.fleet.size() == 28 and level.shields.size() == 38, "nivel único, tres vidas, 28 naves y dos escudos")
+	_check(game.lives_label.text == "3x" and game.life_icon.texture == game.art.ship_texture, "vidas se muestran como 3x y el sprite de la nave")
 	game._physics_process(1.0 / 60.0)
 	_check(level.lasers.is_empty(), "en escritorio el disparo sigue siendo manual")
 
 	await _key(KEY_RIGHT, true)
 	await _key(KEY_SPACE, true)
+	_check(is_equal_approx(level.laser_delay, Level.LASER_INTERVAL), "el disparo manual conserva su cadencia")
 	var initial_x := level.ship.position.x
 	game._physics_process(1.0 / 60.0)
 	_check(level.ship.position.x > initial_x and not level.lasers.is_empty(), "flechas y disparo a través de la escena")
@@ -111,6 +113,8 @@ func _run() -> void:
 	level.bombs.append(Rect2(691, 340, 8, 15))
 	_advance(level, 43)
 	_check(level.lives == 2, "una bomba atraviesa la brecha y resta una vida")
+	game._update_hud()
+	_check(game.lives_label.text == "2x", "el contador visual se actualiza al perder una vida")
 
 	level.reset()
 	level.fleet[-1].rect.position.x = 889
@@ -154,6 +158,7 @@ func _check_mobile(game: Control) -> void:
 	game._physics_process(dt)
 	_check(not game.level.lasers.is_empty() and not game.left.visible and not game.right.visible and not game.fire.visible,
 		"en móvil dispara sin tocar y se ocultan los botones redundantes")
+	_check(is_equal_approx(game.level.laser_delay, 0.36), "el disparo móvil espera 0.36 segundos entre láseres")
 	var touch := InputEventScreenTouch.new()
 	touch.index = 1
 	touch.position = game.pause.get_global_rect().get_center()

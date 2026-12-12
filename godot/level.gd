@@ -10,6 +10,7 @@ const DEFENSE := 450.0
 const FLEET_SIZE := 28
 const BLAST_TIME := 0.32
 const SHIP_SIZE := Vector2(52, 29)
+const LASER_INTERVAL := 0.185
 const SHIELD_PATTERN := ["..###..", ".#####.", "#######", "##...##"]
 
 enum Phase { PLAYING, WON, LOST }
@@ -59,15 +60,15 @@ func reset() -> void:
 					shields.append({"rect": Rect2(left + column * 19, 370 + row * 18, 19, 18)})
 
 
-func fire() -> void:
+func fire(interval := LASER_INTERVAL) -> void:
 	if phase != Phase.PLAYING or laser_delay > 0.0 or fleet.is_empty():
 		return
 	lasers.append(Rect2(ship.get_center().x - 3, ship.position.y - 17, 6, 17))
-	laser_delay = 0.185
+	laser_delay = interval
 	player_fired.emit()
 
 
-func step(delta: float, move: float, firing: bool) -> void:
+func step(delta: float, move: float, firing: bool, fire_interval := LASER_INTERVAL) -> void:
 	if phase != Phase.PLAYING:
 		return
 	for index in range(bursts.size() - 1, -1, -1):
@@ -83,7 +84,7 @@ func step(delta: float, move: float, firing: bool) -> void:
 	immunity = maxf(0, immunity - delta)
 	laser_delay -= delta
 	if firing:
-		fire()
+		fire(fire_interval)
 
 	_move_fleet(delta)
 	_advance_lasers(delta)

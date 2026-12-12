@@ -8,6 +8,7 @@ const MUTED := Color("#c0c9e6")
 const MINT := Color("#8ff8d3")
 const GOLD := Color("#ffdb95")
 const MOBILE_TAP_TIME := 0.10
+const MOBILE_LASER_INTERVAL := 0.36
 
 enum View { COVER, LIVE, PAUSED, RESULT }
 var view := View.COVER
@@ -26,7 +27,10 @@ var title: Label
 var subtitle: Label
 var hints: Label
 var footer: Label
-var hud: Label
+var hud: HBoxContainer
+var score_label: Label
+var lives_label: Label
+var life_icon: TextureRect
 var mobile_hint: Label
 var play: Button
 var mute: Button
@@ -63,11 +67,26 @@ func _ready() -> void:
 	subtitle = _label("Derribá la flota. Defendé la órbita.", 30, MINT)
 	hints = _label("Flechas o A/D  ·  ESPACIO para disparar  ·  P para pausar", 25, MUTED)
 	footer = _label("Versión local", 18, MUTED)
-	hud = _label("", 30, GOLD)
+	hud = HBoxContainer.new()
+	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_theme_constant_override("separation", 6)
+	add_child(hud)
+	score_label = _label("", 30, GOLD)
+	score_label.reparent(hud, false)
+	lives_label = _label("", 30, GOLD)
+	lives_label.reparent(hud, false)
+	life_icon = TextureRect.new()
+	life_icon.texture = art.ship_texture
+	life_icon.custom_minimum_size = Vector2(34, 20)
+	life_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	life_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	life_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	life_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	life_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	hud.add_child(life_icon)
 	mobile_hint = _label("Tocá los lados para moverte · Disparo automático", 18, MUTED)
 	mobile_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	mobile_hint.visible = false
-	hud.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 
 	play = _button("JUGAR", 42, true)
 	play.pressed.connect(_start)
@@ -247,7 +266,8 @@ func _start() -> void:
 
 
 func _update_hud() -> void:
-	hud.text = "PUNTOS %06d     VIDAS %d" % [level.score, level.lives]
+	score_label.text = "PUNTOS %06d   " % level.score
+	lives_label.text = "%dx" % level.lives
 
 
 func _toggle_audio() -> void:
@@ -314,7 +334,7 @@ func _physics_process(delta: float) -> void:
 	if mobile_web and move == 0.0 and held_touch.is_empty() and mobile_nudge_time > 0.0:
 		move = mobile_nudge
 	mobile_nudge_time = maxf(0.0, mobile_nudge_time - delta)
-	level.step(delta, move, _held("fire") or mobile_web)
+	level.step(delta, move, _held("fire") or mobile_web, MOBILE_LASER_INTERVAL if mobile_web else Level.LASER_INTERVAL)
 	_update_hud()
 	if level.phase != Level.Phase.PLAYING:
 		_result()

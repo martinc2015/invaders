@@ -63,7 +63,9 @@
     window.invadersStartFromInput = () => {
       if (typeof window.invadersPlay !== "function" || play.hidden) return;
       const request = stage.requestFullscreen || stage.webkitRequestFullscreen;
-      if (!document.fullscreenElement && !document.webkitFullscreenElement && request) {
+      // Chrome on Android shows its own "exit full screen" notice for this API.
+      // Phones already use all available viewport space without immersive fullscreen.
+      if (!window.invadersIsMobileTouch() && !document.fullscreenElement && !document.webkitFullscreenElement && request) {
         try {
           const transition = request.call(stage);
           if (transition && typeof transition.catch === "function") transition.catch(() => {});
