@@ -27,6 +27,9 @@ var opening := true
 var screen := Vector2(960, 660)
 var field_offset := Vector2.ZERO
 var field_scale := 1.0
+var field_aspect := 1.0
+var cover_focus := Vector2(0.49, 0.48)
+var cover_scale := 1.0
 var elapsed := 0.0
 var stars: Array[Vector3] = []
 var ship_texture: ImageTexture
@@ -150,7 +153,7 @@ func _draw() -> void:
 		return
 	if level == null:
 		return
-	draw_set_transform(field_offset, 0, Vector2.ONE * field_scale)
+	draw_set_transform(field_offset, 0, Vector2(1.0, field_aspect) * field_scale)
 	_draw_arena()
 	draw_set_transform(Vector2.ZERO)
 
@@ -213,8 +216,8 @@ func _draw_ring(center: Vector2, ring: Vector2, start: float, stop: float, color
 
 
 func _draw_cover() -> void:
-	var unit := minf(screen.x, screen.y)
-	var center := screen * Vector2(0.49, 0.48)
+	var unit := minf(screen.x, screen.y) * cover_scale
+	var center := screen * cover_focus
 	var bob := sin(elapsed * 2.1) * unit * 0.012
 	for index in range(4):
 		var side := -1.0 if index < 2 else 1.0

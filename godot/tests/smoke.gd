@@ -452,11 +452,40 @@ func _check_respawn(game: Control) -> void:
 		level.step(dt, -1, true)
 	_check(level.ship.position.x < Level.SHIP_START.x and not level.lasers.is_empty(), "la nave recupera movimiento y disparo")
 
+func _check_phone_layout(game: Control) -> void:
+	var initial_size := game.size
+	var initial_points: int = game.level.score
+	var initial_stage: int = game.level.stage
+	var initial_reserves: int = game.level.lives
+	var initial_ship: Rect2 = game.level.ship
+	for viewport in [Vector2(960, 1820), Vector2(1450, 660), Vector2(960, 1680)]:
+		game.size = viewport
+		game._layout()
+		var field := Rect2(game.art.field_offset,
+			Level.FIELD * Vector2(game.art.field_scale, game.art.field_scale * game.art.field_aspect))
+		var viewport_rect := Rect2(Vector2.ZERO, viewport)
+		_check(viewport_rect.encloses(field) and not game.pause.get_rect().intersects(field)
+			and not game.mute.get_rect().intersects(field) and not game.footer.get_rect().intersects(field),
+			"arena, pausa, sonido y pie quedan separados al girar %s" % viewport)
+		if viewport.y > viewport.x:
+			_check(field.size.y >= field.size.x * 0.90 and field.size.x > viewport.x * 0.95
+				and game.mobile_hint.visible, "el campo vertical aprovecha el ancho y gana altura")
+		else:
+			_check(field.size.y > viewport.y * 0.80 and field.size.x > viewport.x * 0.77
+				and not game.mobile_hint.visible, "el campo horizontal aprovecha la altura sin desperdiciar ancho")
+	_check(game.level.score == initial_points and game.level.stage == initial_stage
+		and game.level.lives == initial_reserves and game.level.ship == initial_ship,
+		"el cambio de orientación no reinicia ni altera la partida")
+	game.size = initial_size
+	game._layout()
+
+
 func _check_mobile(game: Control) -> void:
 	var desktop_music: float = game.audio.music.volume_db
 	var effect_levels := Vector3(game.audio.laser.volume_db, game.audio.blast.volume_db, game.audio.coin.volume_db)
 	game.mobile_web = true
 	game._start()
+	_check_phone_layout(game)
 	_check(is_equal_approx(desktop_music, -10.0) and is_equal_approx(game.audio.music.volume_db, -6.0),
 		"la música gana 4 dB solo en celular")
 	_check(Vector3(game.audio.laser.volume_db, game.audio.blast.volume_db, game.audio.coin.volume_db) == effect_levels,

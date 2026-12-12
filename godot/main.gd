@@ -292,6 +292,13 @@ func _layout() -> void:
 	if play == null or size.x <= 0.0 or size.y <= 0.0:
 		return
 	art.screen = size
+	if mobile_web:
+		_layout_phone()
+		_sync_web_play()
+		return
+	art.field_aspect = 1.0
+	art.cover_focus = Vector2(0.49, 0.48)
+	art.cover_scale = 1.0
 	var center := size.x * 0.5
 	var width := minf(980, size.x - 48)
 	var y := size.y
@@ -376,6 +383,135 @@ func _layout() -> void:
 			_place(level_locks[index], Rect2(400, 0, 138, 49))
 		_place(levels_back, Rect2(center - 100, selector_top + 355, 200, 52))
 	_sync_web_play()
+
+
+func _phone_safe_rect() -> Rect2:
+	var left_pad := 14.0
+	var top_pad := 10.0
+	var right_pad := 14.0
+	var bottom_pad := 10.0
+	if web != null and web.invadersSafeViewport != null:
+		var inset = web.invadersSafeViewport()
+		left_pad = maxf(left_pad, size.x * float(inset.left) + 8.0)
+		top_pad = maxf(top_pad, size.y * float(inset.top) + 6.0)
+		right_pad = maxf(right_pad, size.x * float(inset.right) + 8.0)
+		bottom_pad = maxf(bottom_pad, size.y * float(inset.bottom) + 6.0)
+	return Rect2(left_pad, top_pad, size.x - left_pad - right_pad, size.y - top_pad - bottom_pad)
+
+
+func _layout_phone() -> void:
+	var area := _phone_safe_rect()
+	var portrait := size.y > size.x
+	var center := area.get_center()
+	var menu := view == View.COVER or view == View.LEVELS
+	var badge_right := 0.0
+	if web != null and web.invadersFullscreenInset != null:
+		var badge = web.invadersFullscreenInset(view != View.CREDITS)
+		badge_right = size.x * float(badge.right)
+	var header := 112.0 if portrait else 70.0
+	var footer_h := 45.0 if portrait else 28.0
+	var hint_h := 55.0 if portrait else 0.0
+	var field_w := area.size.x
+	var field_h := minf(area.size.y - header - footer_h - hint_h, field_w * (0.93 if portrait else 0.54))
+	if not portrait:
+		field_w = minf(field_w, field_h * 2.13)
+	var field_y := area.position.y + header + maxf(0.0, (area.size.y - header - footer_h - hint_h - field_h) * 0.45)
+	var field := Rect2(center.x - field_w * 0.5, field_y, field_w, field_h)
+	art.field_offset = field.position
+	art.field_scale = field.size.x / Level.FIELD.x
+	# Project the entire arena together so enemies, bullets and hitboxes stay aligned.
+	art.field_aspect = field.size.y / (Level.FIELD.y * art.field_scale)
+
+	var bar_y := area.position.y if menu else field.position.y - header
+	var button_h := 98.0 if portrait else 62.0
+	var mute_w := 200.0 if portrait else 152.0
+	var pause_w := 156.0 if portrait else 107.0
+	var bar_right := area.end.x if menu else field.end.x
+	var mute_x := bar_right - mute_w
+	var pause_x := mute_x - 12.0 - pause_w
+	var hud_x := field.position.x
+	if not portrait or menu:
+		hud_x = maxf(hud_x, badge_right + 12.0)
+	score_label.custom_minimum_size = Vector2(184, 46) if portrait else Vector2(174, 39)
+	for icon in life_icons:
+		icon.custom_minimum_size = Vector2(38, 23) if portrait else Vector2(31, 18)
+	mute.add_theme_font_size_override("font_size", 30 if portrait else 23)
+	pause.add_theme_font_size_override("font_size", 30 if portrait else 23)
+	mobile_hint.add_theme_font_size_override("font_size", 27)
+	_place(hud, Rect2(hud_x, bar_y, maxf(310.0, pause_x - hud_x - 10.0), button_h))
+	_place(mute, Rect2(mute_x, bar_y, mute_w, button_h))
+	_place(pause, Rect2(pause_x, bar_y, pause_w, button_h))
+	mobile_hint.visible = view == View.LIVE and portrait
+	_place(mobile_hint, Rect2(field.position.x, field.end.y + 4.0, field.size.x, maxf(32.0, hint_h - 5.0)))
+	_place(footer, Rect2(area.position.x, area.end.y - footer_h, area.size.x, footer_h))
+
+	if view == View.COVER:
+		_layout_phone_cover(area, portrait)
+	elif view == View.LEVELS:
+		_layout_phone_levels(area, portrait)
+	elif view == View.CREDITS:
+		_place(credits_background, Rect2(Vector2.ZERO, size))
+		_layout_credits()
+	else:
+		_layout_phone_overlay(field, portrait)
+
+
+func _layout_phone_cover(area: Rect2, portrait: bool) -> void:
+	var center := area.get_center().x if portrait else area.position.x + area.size.x * 0.72
+	var width := area.size.x if portrait else area.size.x * 0.52
+	var title_y := area.position.y + area.size.y * 0.14
+	var preferred_menu_y := area.position.y + area.size.y * (0.65 if portrait else 0.46)
+	var button_w := minf(500.0 if portrait else 430.0, width * 0.88)
+	var button_h := 120.0 if portrait else 75.0
+	var menu_y := minf(preferred_menu_y, footer.position.y - 2.0 * button_h - 86.0)
+	var title_px := 100 if portrait else mini(80, roundi(width * 0.14))
+	var sub_px := 32 if portrait else mini(29, roundi(width * 0.052))
+	title.add_theme_font_size_override("font_size", title_px)
+	subtitle.add_theme_font_size_override("font_size", sub_px)
+	hints.add_theme_font_size_override("font_size", 26 if portrait else 20)
+	play.add_theme_font_size_override("font_size", 48 if portrait else 38)
+	levels_menu.add_theme_font_size_override("font_size", 43 if portrait else 32)
+	art.cover_focus = (area.position + area.size * (Vector2(0.50, 0.43) if portrait else Vector2(0.26, 0.46))) / size
+	art.cover_scale = 0.93 if portrait else 0.88
+	_place(title, Rect2(center - width * 0.5, title_y, width, 126.0 if portrait else 98.0))
+	_place(subtitle, Rect2(center - width * 0.5, title_y + (126.0 if portrait else 96.0), width, 54.0))
+	_place(play, Rect2(center - button_w * 0.5, menu_y, button_w, button_h))
+	_place(levels_menu, Rect2(center - button_w * 0.5, menu_y + button_h + 13.0, button_w, button_h))
+	_place(hints, Rect2(center - width * 0.5, menu_y + button_h * 2.0 + 24.0, width, 54.0))
+
+
+func _layout_phone_levels(area: Rect2, portrait: bool) -> void:
+	var center := area.get_center().x
+	var panel_w := minf(820.0, area.size.x - 16.0)
+	var row_w := panel_w - 76.0
+	var row_h := 96.0 if portrait else 61.0
+	var panel_h := 170.0 + row_h * 4.0 + 21.0 + row_h
+	var y := area.get_center().y - panel_h * 0.5
+	var left := center - row_w * 0.5
+	_place(panel, Rect2(center - panel_w * 0.5, y, panel_w, panel_h))
+	_place(result_title, Rect2(left, y + 7.0, row_w, 66.0))
+	_place(result_detail, Rect2(left, y + 74.0, row_w, 46.0))
+	for index in level_buttons.size():
+		_place(level_buttons[index], Rect2(left, y + 125.0 + index * (row_h + 7.0), row_w, row_h))
+		_place(level_numbers[index], Rect2(12.0, 0, 44.0, row_h))
+		_place(level_names[index], Rect2(64.0, 0, row_w - 230.0, row_h))
+		_place(level_locks[index], Rect2(row_w - 154.0, 0, 139.0, row_h))
+	_place(levels_back, Rect2(center - 133.0, y + 125.0 + 4.0 * (row_h + 7.0) + 12.0, 266.0, row_h))
+
+
+func _layout_phone_overlay(field: Rect2, portrait: bool) -> void:
+	var mid := field.get_center()
+	var panel_w := minf(790.0, field.size.x - 18.0)
+	var panel_h := 360.0 if portrait else 275.0
+	var top := mid.y - panel_h * 0.5
+	var button_h := 92.0 if portrait else 65.0
+	_place(panel, Rect2(mid.x - panel_w * 0.5, top, panel_w, panel_h))
+	_place(result_title, Rect2(mid.x - panel_w * 0.5 + 12.0, top + 7.0, panel_w - 24.0, 82.0))
+	_place(result_detail, Rect2(mid.x - panel_w * 0.5 + 12.0, top + 91.0, panel_w - 24.0, 52.0))
+	var button_w := 380.0 if portrait else 320.0
+	var button_y := top + (116.0 if view == View.PAUSED else panel_h - button_h - 25.0)
+	_place(next, Rect2(mid.x - button_w * 0.5, button_y, button_w, button_h))
+	_place(pause_return, Rect2(mid.x - button_w * 0.5, button_y + button_h + 12.0, button_w, button_h))
 
 
 func _show(next_view: View) -> void:
