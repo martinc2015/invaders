@@ -50,7 +50,7 @@ func _run() -> void:
 	_check(game.left.tooltip_text == "Mover a la izquierda" and game.right.tooltip_text == "Mover a la derecha", "descripción accesible de los controles laterales")
 	var theme: AudioStreamOggVorbis = game.audio.music.stream
 	_check(not game.audio.music.playing and theme.loop and theme.get_length() > 130.0,
-		"la pista adjunta completa espera a JUGAR y se repite en el nivel 1")
+		"la pista adjunta completa espera a JUGAR y se repite")
 	await _key(KEY_ENTER, true)
 	await _key(KEY_ENTER, false)
 	_check(game.view == game.View.LIVE and not game.play.visible, "Enter va directo de portada a nivel")
@@ -168,13 +168,14 @@ func _run() -> void:
 	level.shields.pop_back()
 	game._physics_process(1.0)
 	_check(game.view == game.View.STAGE_CLEAR, "la felicitación da tiempo a leer")
+	_check(game.audio.music.playing and not game.audio.music.stream_paused and game.audio.music.stream == theme,
+		"la pista sigue durante la felicitación")
 	game._physics_process(2.0)
 	_check(game.view == game.View.LIVE and level.stage == 2 and level.score == 40 and level.lives == 2
 		and level.shields.size() == 38 and game.art._in_nebula(), "nivel 2 automático: conserva puntaje y reservas, cambia la paleta y repone escudos")
 	_check(game.audio.music.playing and not game.audio.music.stream_paused
-		and game.audio.music.stream == game.audio.nebula_theme
-		and game.audio.nebula_theme.loop_mode == AudioStreamWAV.LOOP_FORWARD,
-		"solo el nivel 2 conserva y reproduce el tema original de Nebulosa")
+		and game.audio.music.stream == theme,
+		"el nivel 2 continúa la misma pista sin reemplazar el audio")
 	_check(game.art.nebula_textures[0].get_image().get_data() != game.art.invader_texture.get_image().get_data(),
 		"la segunda flota tiene nuevos sprites")
 	var wave_one := Level.new()
@@ -211,7 +212,7 @@ func _run() -> void:
 	game.next.pressed.emit()
 	_check(game.view == game.View.LIVE and level.stage == 1 and level.lives == 3 and level.fleet.size() == 28
 		and level.shields.size() == 38 and level.score == 0, "volver a jugar empieza desde cero")
-	_check(game.audio.music.stream == theme and game.audio.music.playing, "volver a jugar recupera la pista del nivel 1")
+	_check(game.audio.music.stream == theme and game.audio.music.playing, "volver a jugar inicia otra vez la pista adjunta")
 
 	level.bomb_delay = 99
 	var shown := [_shown_reserves(game)]
