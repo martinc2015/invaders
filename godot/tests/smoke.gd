@@ -265,6 +265,15 @@ func _run() -> void:
 	level._advance_bombs(0.1)
 	_check(level.shields.size() == 17, "el escudo violeta es destructible desde ambos lados")
 	_check(game.audio.music.stream == theme and game.audio.music.playing, "continúa la misma pista en el nivel 4")
+	_check(level.raider_arrival >= 3.2 and level.raider_arrival <= 6.0,
+		"la nave sorpresa llega más temprano en el nivel 4")
+	var return_matches := true
+	for i in range(36):
+		level._reset_raider()
+		return_matches = return_matches and level.raider_arrival >= 6.8 and level.raider_arrival <= 10.9
+	_check(return_matches, "los siguientes cruces del nivel 4 ocurren más seguido")
+	_check(game.art.raider_texture.get_image().get_pixel(0, 0).a == 0.0
+		and game.art.raider_glow.gradient.get_color(1).a == 0.0, "la nave y su halo tienen bordes transparentes")
 	level.fleet = [{"rect": Rect2(418, 312, 49, 30), "row": 0, "column": 0}]
 	level.shields.clear()
 	level.laser_delay = 0.0
@@ -276,8 +285,9 @@ func _run() -> void:
 	game._physics_process(3.0)
 	_check(game.view == game.View.CREDITS and game.credits_background.visible and game.credits_background.color == Color.BLACK,
 		"la felicitación da paso automático a los créditos negros")
-	_check(game.credit_lines[1].text == "MARTÍN CASTRO" and game.credit_lines[2].text == "DOT" and not game.next.visible,
-		"los agradecimientos nombran a Martín Castro y Dot antes de habilitar OK")
+	_check(game.credit_lines.size() == 2 and game.credit_lines[0].text == "AGRADECIMIENTOS ESPECIALES"
+		and game.credit_lines[1].text == "DOT" and not game.next.visible,
+		"los agradecimientos especiales nombran solo a Dot antes de habilitar OK")
 	var old_y: float = game.credit_lines[1].position.y
 	game._physics_process(2.0)
 	_check(game.credit_lines[1].position.y < old_y and game.audio.music.stream == theme and game.audio.music.playing,

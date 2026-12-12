@@ -71,7 +71,7 @@ func next_stage() -> bool:
 func _load_wave() -> void:
 	phase = Phase.PLAYING
 	raider.clear()
-	raider_arrival = rng.randf_range(4.0, 8.0) if stage > 1 else 0.0
+	raider_arrival = _next_raider_delay(true) if stage > 1 else 0.0
 	raider_reload = 0.0
 	raider_clock = 0.0
 	defeat = ""
@@ -234,7 +234,13 @@ func _move_raider(delta: float) -> void:
 
 func _reset_raider() -> void:
 	raider.clear()
-	raider_arrival = rng.randf_range(9.0, 15.0)
+	raider_arrival = _next_raider_delay(false)
+
+
+func _next_raider_delay(initial: bool) -> float:
+	if stage == 4:
+		return rng.randf_range(3.2, 6.0) if initial else rng.randf_range(6.8, 10.9)
+	return rng.randf_range(4.0, 8.0) if initial else rng.randf_range(9.0, 15.0)
 
 
 func _first_impact(shot: Rect2, travel: float, targets: Array[Dictionary]) -> Dictionary:

@@ -193,7 +193,7 @@ func _ready() -> void:
 	credits_background.clip_contents = true
 	credits_background.z_index = 1
 	add_child(credits_background)
-	for entry in [["AGRADECIMIENTOS", 31], ["MARTÍN CASTRO", 50], ["DOT", 50]]:
+	for entry in [["AGRADECIMIENTOS ESPECIALES", 32], ["DOT", 56]]:
 		var line := _label(entry[0], entry[1], GOLD)
 		line.reparent(credits_background, false)
 		credit_lines.append(line)

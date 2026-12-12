@@ -38,6 +38,7 @@ var crimson_sky: GradientTexture2D
 var indigo_sky: GradientTexture2D
 var nebula_textures: Array[ImageTexture] = []
 var raider_texture: ImageTexture
+var raider_glow: GradientTexture2D
 var sky: GradientTexture2D
 
 
@@ -75,6 +76,7 @@ func _ready() -> void:
 			"oo..........", "............",
 		]),
 	]
+	raider_glow = _glow(Color("#fff18f", 0.42), Color("#fff18f", 0.0), Vector2(0.5, 0.5))
 	raider_texture = _sprite([
 		"..........oooo", ".......oooxggg", ".....ooxppgwww", "...ooxpggggccc",
 		".ooxgggggggggg", "oxppggpgpgpgpg", "ooxxxxxggggggg", "....ooxxxxxxxx",
@@ -277,7 +279,7 @@ func _draw_arena() -> void:
 		draw_rect(Rect2(box.get_center() + Vector2(-3, 5), Vector2(6, 2)), Color(tint, glint))
 	if not level.raider.is_empty():
 		var box: Rect2 = level.raider.rect
-		draw_rect(box.grow(5), Color(RAIDER_COLOR, 0.16))
+		draw_texture_rect(raider_glow, box.grow_individual(12.0, 8.0, 12.0, 8.0), false)
 		draw_texture_rect(raider_texture, box, false)
 	var shield_colors := PURPLE_SHIELD if indigo else BLUE_SHIELD
 	if crimson:
