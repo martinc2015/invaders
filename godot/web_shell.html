@@ -23,7 +23,7 @@
 </head>
 <body>
   <main id="stage">
-    <canvas id="canvas" tabindex="0" aria-label="Órbita Cero. Flechas o A y D para moverte. Dispará con Espacio, Enter, 0 o punto del teclado numérico. P para pausar.">
+    <canvas id="canvas" tabindex="0" aria-label="Órbita Cero. Flechas o A y D para moverte. Dispará con Espacio, Enter, 0 o punto del teclado numérico. Esc o P para pausar.">
       El juego necesita un navegador con Canvas, WebGL 2 y WebAssembly.
     </canvas>
     <button id="play" type="button" hidden>JUGAR</button>
@@ -78,6 +78,15 @@
     };
 
     play.addEventListener("click", window.invadersStartFromInput);
+
+    let stageWasFullscreen = false;
+    const onFullscreenChange = () => {
+      const stageIsFullscreen = (document.fullscreenElement || document.webkitFullscreenElement) === stage;
+      if (stageWasFullscreen && !stageIsFullscreen) window.invadersFullscreenExit?.();
+      stageWasFullscreen = stageIsFullscreen;
+    };
+    document.addEventListener("fullscreenchange", onFullscreenChange);
+    document.addEventListener("webkitfullscreenchange", onFullscreenChange);
 
     const config = $GODOT_CONFIG;
     config.canvas = canvas;

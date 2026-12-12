@@ -58,6 +58,12 @@ func _run() -> void:
 	await _key(KEY_ENTER, true)
 	await _key(KEY_ENTER, false)
 	_check(game.view == game.View.LIVE and not game.play.visible, "Enter va directo de portada a nivel")
+	_check(game.score_label.digits == "000000", "el tablero de flipper muestra solo números")
+	level.score = 42
+	game._update_hud()
+	_check(game.score_label.digits == "000042", "el tablero redibuja el puntaje con seis dígitos")
+	level.score = 0
+	game._update_hud()
 	_check(game.audio.music.playing and not game.audio.music.stream_paused, "la música de portada sigue al jugar")
 	_check(level.lives == 3 and level.fleet.size() == 28 and level.shields.size() == 57, "primer nivel, tres reservas, 28 naves y tres escudos")
 	_check(_shown_reserves(game) == 3 and game.life_icons.all(func(icon): return icon.texture == game.art.ship_texture),
@@ -106,6 +112,16 @@ func _run() -> void:
 	game.next.pressed.emit()
 	_check(game.audio.music.playing and not game.audio.music.stream_paused, "continuar reanuda la música")
 	_check(game.view == game.View.LIVE and level.lives == 3, "continuar conserva el estado")
+	await _key(KEY_ESCAPE, true)
+	await _key(KEY_ESCAPE, false)
+	_check(game.view == game.View.PAUSED and game.audio.music.stream_paused, "Esc pausa la partida")
+	await _key(KEY_ESCAPE, true)
+	await _key(KEY_ESCAPE, false)
+	_check(game.view == game.View.LIVE and not game.audio.music.stream_paused, "Esc reanuda la partida")
+	game._pause_after_fullscreen_exit([])
+	game._pause_after_fullscreen_exit([])
+	_check(game.view == game.View.PAUSED, "salir del fullscreen web pausa sin alternar dos veces")
+	game.next.pressed.emit()
 	var sound_box := game.mute.get_rect() as Rect2
 	game.mute.pressed.emit()
 	_check(not game.audio.sound_on and game.mute.text == "Sonido: no", "el botón desactiva el sonido")
@@ -231,8 +247,32 @@ func _run() -> void:
 	level.fire()
 	_advance(level, 44)
 	game._physics_process(1.0 / 60.0)
-	_check(game.view == game.View.RESULT and game.result_title.text == "¡Victoria!" and level.stage == 3,
-		"la victoria final llega recién al completar el tercer nivel")
+	_check(game.view == game.View.STAGE_CLEAR and game.result_detail.text.contains("Núcleo Índigo"),
+		"el tercer nivel anuncia Núcleo Índigo")
+	var score_at_transition: int = level.score
+	game._physics_process(4.0)
+	_check(game.view == game.View.LIVE and level.stage == 4 and level.score == score_at_transition and level.lives == 2
+		and level.fleet.size() == 32 and game.art._in_indigo(),
+		"el nivel 4 empieza automáticamente, cambia de paleta y conserva el puntaje y las reservas")
+	_check(Level.FLEET_SPEED[3] > Level.FLEET_SPEED[2] and Level.BOMB_CADENCE[3].y < Level.BOMB_CADENCE[2].y,
+		"la flota del nivel 4 se mueve y dispara más seguido que la del nivel 3")
+	_check(level.shields.size() == 19 and level.shields.all(func(tile): return tile.rect.position.x >= 325 and tile.rect.end.x <= 458)
+		and game.art.PURPLE_SHIELD[1].b > game.art.PURPLE_SHIELD[1].r and game.art.PURPLE_SHIELD[1].r > game.art.PURPLE_SHIELD[1].g,
+		"hay una sola barrera violeta, fuera de la línea inicial de disparo")
+	level.lasers.append(Rect2(389, 447, 6, 17))
+	level._advance_lasers(0.05)
+	level.bombs.append(Rect2(389, 343, 8, 15))
+	level._advance_bombs(0.1)
+	_check(level.shields.size() == 17, "el escudo violeta es destructible desde ambos lados")
+	_check(game.audio.music.stream == theme and game.audio.music.playing, "continúa la misma pista en el nivel 4")
+	level.fleet = [{"rect": Rect2(418, 312, 49, 30), "row": 0, "column": 0}]
+	level.shields.clear()
+	level.laser_delay = 0.0
+	level.fire()
+	_advance(level, 52)
+	game._physics_process(1.0 / 60.0)
+	_check(game.view == game.View.RESULT and game.result_title.text == "¡Victoria!" and level.stage == 4,
+		"la victoria final llega recién al completar el cuarto nivel")
 	game.next.pressed.emit()
 	_check(game.view == game.View.LIVE and level.stage == 1 and level.lives == 3 and level.fleet.size() == 28
 		and level.shields.size() == 57 and level.score == 0, "volver a jugar empieza desde cero")
@@ -318,7 +358,22 @@ func _check_mobile(game: Control) -> void:
 	game._physics_process(dt)
 	_check(not game.level.lasers.is_empty() and not game.left.visible and not game.right.visible and not game.fire.visible,
 		"en móvil dispara sin tocar y se ocultan los botones redundantes")
-	_check(is_equal_approx(game.level.laser_delay, 0.36), "el disparo móvil espera 0.36 segundos entre láseres")
+	_check(is_equal_approx(game.level.laser_delay, 0.30), "el intervalo móvil queda entre la cadencia anterior y la de escritorio")
+	var level: Level = game.level
+	_check(level.touch_mode and level.ship.get_center().x == Level.MOBILE_LEVEL_ONE_CENTER
+		and level.bomb_delay > Level.FIRST_BOMB_DELAY[0], "el celular empieza en el hueco y recibe un poco menos de presión")
+	# Disable enemy shots only in this fixture to isolate damage from the player's autofire.
+	level.bomb_delay = 99.0
+	for tick in range(60):
+		game._physics_process(dt)
+	_check(level.shields.size() == 57, "el disparo móvil en reposo no agujerea el escudo central")
+	level.bombs.append(Rect2(level.ship.get_center().x - 4, level.ship.position.y - 12, 8, 15))
+	game._physics_process(dt)
+	for tick in range(90):
+		game._physics_process(dt)
+	_check(level.phase == Level.Phase.PLAYING and level.ship.get_center().x == Level.MOBILE_LEVEL_ONE_CENTER,
+		"el reinicio tras una muerte vuelve al carril sin escudo")
+	game._start()
 	var touch := InputEventScreenTouch.new()
 	touch.index = 1
 	touch.position = game.pause.get_global_rect().get_center()

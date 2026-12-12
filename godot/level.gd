@@ -8,11 +8,11 @@ signal player_hit
 const FIELD := Vector2(960, 520)
 const DEFENSE := 450.0
 const FLEET_SIZE := 28
-const LAST_STAGE := 3
-const STAGE_NAMES := ["Órbita Cero", "Nebulosa Violeta", "Cinturón Carmesí"]
-const FLEET_SPEED := [1.0, 1.18, 1.33]
-const FIRST_BOMB_DELAY := [1.2, 1.0, 0.88]
-const BOMB_CADENCE := [Vector2(1.0, 1.27), Vector2(0.80, 1.04), Vector2(0.72, 0.92)]
+const LAST_STAGE := 4
+const STAGE_NAMES := ["Órbita Cero", "Nebulosa Violeta", "Cinturón Carmesí", "Núcleo Índigo"]
+const FLEET_SPEED := [1.0, 1.18, 1.33, 1.43]
+const FIRST_BOMB_DELAY := [1.2, 1.0, 0.88, 0.82]
+const BOMB_CADENCE := [Vector2(1.0, 1.27), Vector2(0.80, 1.04), Vector2(0.72, 0.92), Vector2(0.67, 0.87)]
 const BLAST_TIME := 0.32
 const SHIP_SIZE := Vector2(52, 29)
 const LASER_INTERVAL := 0.185
@@ -20,12 +20,15 @@ const PLAYER_BLAST_TIME := 0.55
 const RESPAWN_TIME := 1.45
 const RESPAWN_IMMUNITY := 1.35
 const STARTING_RESERVES := 3
+const MOBILE_BOMB_INTERVAL_SCALE := 1.16
+const MOBILE_LEVEL_ONE_CENTER := 370.0
 const SHIP_START := Vector2((FIELD.x - SHIP_SIZE.x) * 0.5, 472)
 const SHIELD_PATTERN := ["..###..", ".#####.", "#######", "##...##"]
 
 enum Phase { PLAYING, RESPAWNING, WON, LOST }
 var phase := Phase.PLAYING
 var stage := 1
+var touch_mode := false
 var raider: Dictionary = {}
 var raider_arrival := 0.0
 var raider_reload := 0.0
@@ -72,7 +75,7 @@ func _load_wave() -> void:
 	raider_reload = 0.0
 	raider_clock = 0.0
 	defeat = ""
-	ship = Rect2(SHIP_START, SHIP_SIZE)
+	ship = Rect2(_ship_start(), SHIP_SIZE)
 	fleet.clear()
 	shields.clear()
 	lasers.clear()
@@ -81,7 +84,7 @@ func _load_wave() -> void:
 	direction = 1
 	immunity = 0.0
 	laser_delay = 0.0
-	bomb_delay = FIRST_BOMB_DELAY[stage - 1]
+	bomb_delay = FIRST_BOMB_DELAY[stage - 1] * _bomb_interval_scale()
 	death_center = Vector2.ZERO
 	death_elapsed = 0.0
 	final_hit = false
@@ -93,10 +96,16 @@ func _load_wave() -> void:
 					base = Vector2(119 + column * 107 + (22 if row % 2 else 0), 61 + row * 50)
 				3:
 					base = Vector2(106 + column * 94 + (13 if row % 2 else 0), 62 + row * 49)
+				4:
+					base = Vector2(105 + column * 94 + (18 if row % 2 == 0 else 0), 61 + row * 49)
 				_:
 					base = Vector2(143 + column * 101, 48 + row * 54)
 			fleet.append({"rect": Rect2(base, Vector2(49, 30)), "row": row, "column": column})
-	var shield_origins := [196, 414, 631] if stage == 1 else [196, 631]
+	var shield_origins := [196, 631]
+	if stage == 1:
+		shield_origins = [196, 414, 631]
+	elif stage == 4:
+		shield_origins = [325]
 	for left in shield_origins:
 		for row in range(SHIELD_PATTERN.size()):
 			for column in range(7):
@@ -104,8 +113,19 @@ func _load_wave() -> void:
 					shields.append({"rect": Rect2(left + column * 19, 370 + row * 18, 19, 18)})
 
 
+func _ship_start() -> Vector2:
+	if touch_mode and stage == 1:
+		# Keep the automatic laser clear of the three opening shields.
+		return Vector2(MOBILE_LEVEL_ONE_CENTER - SHIP_SIZE.x * 0.5, SHIP_START.y)
+	return SHIP_START
+
+
+func _bomb_interval_scale() -> float:
+	return MOBILE_BOMB_INTERVAL_SCALE if touch_mode else 1.0
+
+
 func _fleet_columns() -> int:
-	return 8 if stage == 3 else 7
+	return 8 if stage >= 3 else 7
 
 
 func fleet_speed() -> float:
@@ -185,7 +205,7 @@ func _fleet_fire(delta: float) -> void:
 	var source: Rect2 = shooters[rng.randi_range(0, shooters.size() - 1)]
 	bombs.append(Rect2(source.get_center().x - 4, source.end.y, 8, 15))
 	var cadence: Vector2 = BOMB_CADENCE[stage - 1]
-	bomb_delay = rng.randf_range(cadence.x, cadence.y)
+	bomb_delay = rng.randf_range(cadence.x, cadence.y) * _bomb_interval_scale()
 
 
 func _move_raider(delta: float) -> void:
@@ -209,7 +229,7 @@ func _move_raider(delta: float) -> void:
 	raider_reload -= delta
 	if raider_reload <= 0.0 and box.get_center().x > 45.0 and box.get_center().x < FIELD.x - 45.0:
 		bombs.append(Rect2(box.get_center().x - 4, box.end.y, 8, 15))
-		raider_reload = rng.randf_range(1.25, 1.55)
+		raider_reload = rng.randf_range(1.25, 1.55) * _bomb_interval_scale()
 
 
 func _reset_raider() -> void:
@@ -301,7 +321,7 @@ func _advance_respawn(delta: float) -> void:
 			_lose("Te quedaste sin vidas.")
 		return
 	if death_elapsed >= RESPAWN_TIME:
-		ship.position = SHIP_START
+		ship.position = _ship_start()
 		immunity = RESPAWN_IMMUNITY
 		laser_delay = 0.15
 		bomb_delay = maxf(bomb_delay, 0.45)

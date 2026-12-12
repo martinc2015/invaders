@@ -8,8 +8,47 @@ const MUTED := Color("#c0c9e6")
 const MINT := Color("#8ff8d3")
 const GOLD := Color("#ffdb95")
 const MOBILE_TAP_TIME := 0.10
-const MOBILE_LASER_INTERVAL := 0.36
+const MOBILE_LASER_INTERVAL := 0.30
 const STAGE_CLEAR_TIME := 2.8
+
+class ScoreDisplay:
+	extends Control
+	const SHAPES := [
+		[14, 17, 17, 17, 17, 17, 14], [4, 12, 4, 4, 4, 4, 14],
+		[14, 17, 1, 2, 4, 8, 31], [30, 1, 1, 14, 1, 1, 30],
+		[2, 6, 10, 18, 31, 2, 2], [31, 16, 16, 30, 1, 1, 30],
+		[14, 16, 16, 30, 17, 17, 14], [31, 1, 2, 4, 8, 8, 8],
+		[14, 17, 17, 14, 17, 17, 14], [14, 17, 17, 15, 1, 1, 14],
+	]
+	var digits := "000000"
+
+	func _ready() -> void:
+		custom_minimum_size = Vector2(174, 37)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		accessibility_description = "Puntaje: 0"
+		resized.connect(queue_redraw)
+
+	func set_points(points: int) -> void:
+		var next_digits := "%06d" % points
+		if next_digits != digits:
+			digits = next_digits
+			accessibility_description = "Puntaje: %d" % points
+			queue_redraw()
+
+	func _draw() -> void:
+		draw_rect(Rect2(Vector2.ZERO, size), Color("#190f13"))
+		draw_rect(Rect2(Vector2.ZERO, size), Color("#59351e"), false, 1.0)
+		var pitch := minf(4.45, (size.x - 15.0) / (digits.length() * 6.0 - 2.0))
+		var origin := (size - Vector2((digits.length() * 6.0 - 2.0) * pitch, 6.0 * pitch)) * 0.5
+		for index in range(digits.length()):
+			var pattern: Array = SHAPES[digits.unicode_at(index) - 48]
+			for row in range(7):
+				for column in range(5):
+					var at := origin + Vector2(index * 6 + column, row) * pitch
+					var lit := (int(pattern[row]) & (1 << (4 - column))) != 0
+					draw_circle(at, pitch * 0.37, Color("#ffc45a") if lit else Color("#47291b"), true, -1.0, true)
+
 
 enum View { COVER, LIVE, PAUSED, RESULT, STAGE_CLEAR }
 var view := View.COVER
@@ -30,7 +69,7 @@ var subtitle: Label
 var hints: Label
 var footer: Label
 var hud: HBoxContainer
-var score_label: Label
+var score_label: ScoreDisplay
 var life_icons: Array[TextureRect] = []
 var mobile_hint: Label
 var play: Button
@@ -45,6 +84,7 @@ var result_detail: Label
 var next: Button
 var web: JavaScriptObject
 var play_callback: JavaScriptObject
+var fullscreen_exit_callback: JavaScriptObject
 
 
 func _ready() -> void:
@@ -66,14 +106,14 @@ func _ready() -> void:
 	title.add_theme_constant_override("shadow_offset_x", 3)
 	title.add_theme_constant_override("shadow_offset_y", 5)
 	subtitle = _label("Derribá la flota. Defendé la órbita.", 30, MINT)
-	hints = _label("Flechas o A/D  ·  Disparo: Espacio, Enter, 0 o . del numérico  ·  P: pausa", 25, MUTED)
+	hints = _label("Flechas o A/D  ·  Disparo: Espacio, Enter, 0 o . numérico  ·  Esc: pausa", 25, MUTED)
 	footer = _label("Versión local", 18, MUTED)
 	hud = HBoxContainer.new()
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_theme_constant_override("separation", 6)
 	add_child(hud)
-	score_label = _label("", 30, GOLD)
-	score_label.reparent(hud, false)
+	score_label = ScoreDisplay.new()
+	hud.add_child(score_label)
 	for i in range(Level.STARTING_RESERVES):
 		var icon := TextureRect.new()
 		icon.texture = art.ship_texture
@@ -278,12 +318,13 @@ func _show(next_view: View) -> void:
 
 
 func _start() -> void:
+	level.touch_mode = mobile_web
 	level.reset()
 	_show(View.LIVE)
 
 
 func _update_hud() -> void:
-	score_label.text = "PUNTOS %06d   " % level.score
+	score_label.set_points(level.score)
 	for i in life_icons.size():
 		life_icons[i].visible = i < level.lives
 	hud.accessibility_description = "Naves de reserva: %d" % level.lives
@@ -407,15 +448,15 @@ func _input(event: InputEvent) -> void:
 	if not event is InputEventKey:
 		return
 	var key: int = event.physical_keycode if event.physical_keycode else event.keycode
+	if (key == KEY_P or key == KEY_ESCAPE) and event.pressed and not event.echo and (view == View.LIVE or view == View.PAUSED):
+		_toggle_pause()
+		get_viewport().set_input_as_handled()
+		return
 	if OS.has_feature("pc") and event.pressed and not event.echo:
 		if key == KEY_F11 or (key == KEY_ESCAPE and get_window().mode == Window.MODE_FULLSCREEN):
 			get_window().mode = Window.MODE_WINDOWED if get_window().mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
 			get_viewport().set_input_as_handled()
 			return
-	if key == KEY_P and event.pressed and not event.echo and (view == View.LIVE or view == View.PAUSED):
-		_toggle_pause()
-		get_viewport().set_input_as_handled()
-		return
 	if view == View.COVER and (key == KEY_ENTER or key == KEY_KP_ENTER) and event.pressed and not event.echo:
 		if web != null and web.invadersStartFromInput != null:
 			web.invadersStartFromInput()
@@ -479,8 +520,16 @@ func _register_web() -> void:
 	web = JavaScriptBridge.get_interface("window")
 	play_callback = JavaScriptBridge.create_callback(_play_from_web)
 	web.invadersPlay = play_callback
+	fullscreen_exit_callback = JavaScriptBridge.create_callback(_pause_after_fullscreen_exit)
+	web.invadersFullscreenExit = fullscreen_exit_callback
 	if web.invadersIsMobileTouch != null:
 		mobile_web = bool(web.invadersIsMobileTouch())
+
+
+func _pause_after_fullscreen_exit(_arguments: Array) -> void:
+	# Browsers consume Escape when leaving fullscreen; pause on that exit too.
+	if view == View.LIVE:
+		_toggle_pause()
 
 
 func _play_from_web(_arguments: Array) -> void:
