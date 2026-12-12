@@ -256,8 +256,12 @@ func _run() -> void:
 	var bonus_box: Rect2 = level.raider.rect
 	level.lasers.append(Rect2(bonus_box.get_center().x - 3, bonus_box.position.y + 4, 6, 17))
 	level._advance_lasers(1.0 / 60.0)
-	_check(level.raider.is_empty() and level.score == 140 and level.fleet.size() == 28,
-		"derribar la nave sorpresa suma 100 sin quitar enemigos a la formación")
+	_check(level.raider.is_empty() and level.score == 1040 and level.fleet.size() == 28,
+		"derribar la nave sorpresa suma 1000 sin quitar enemigos a la formación")
+	_check(game.audio.coin.playing and game.audio.coin.stream.data != game.audio.blast.stream.data
+		and game.audio.coin.stream.get_length() < 0.20, "la nave activa un tintineo de moneda corto y distinto")
+	_check(level.bursts.any(func(burst): return burst.raider) and Level.RAIDER_POPUP_TIME > Level.BLAST_TIME,
+		"el premio de 1000 queda visible más tiempo que la explosión")
 	level.raider_arrival = 0.0
 	level._move_raider(1.0 / 60.0)
 	level.fleet = [{"rect": Rect2(455, 348, 49, 30), "row": 0, "column": 0}]
@@ -268,7 +272,7 @@ func _run() -> void:
 	_check(game.view == game.View.STAGE_CLEAR and game.result_detail.text.contains("Pasaste el nivel 2"),
 		"el nivel 2 termina sin esperar a la nave opcional y anuncia el nivel 3")
 	game.next.pressed.emit()
-	_check(game.view == game.View.LIVE and level.stage == 3 and level.score == 180 and level.lives == 2
+	_check(game.view == game.View.LIVE and level.stage == 3 and level.score == 1080 and level.lives == 2
 		and level.fleet.size() == 32 and level.shields.size() == 38 and game.art._in_crimson(),
 		"el tercer nivel es carmesí, tiene 32 enemigos, dos escudos y conserva la partida")
 	_check(Level.FLEET_SPEED[2] > Level.FLEET_SPEED[1] and Level.BOMB_CADENCE[2].y < Level.BOMB_CADENCE[1].y,
@@ -313,18 +317,22 @@ func _run() -> void:
 	level.fire()
 	_advance(level, 52)
 	game._physics_process(1.0 / 60.0)
-	_check(game.view == game.View.FINALE and game.result_title.text == "LA BATALLA HA TERMINADO" and level.stage == 4
-		and game.finale_frame.visible and not game.next.visible, "la victoria final muestra el cartel de fin de batalla")
-	_check(game.result_detail.text == "La galaxia está a salvo... por ahora.\n\nMiles de invasores fueron derrotados y, contra todo pronóstico, sobreviviste.",
-		"el cartel conserva los dos párrafos exactos")
+	_check(game.view == game.View.FINALE and game.result_title.text == "¡FELICITACIONES!" and level.stage == 4
+		and game.finale_frame.visible and not game.next.visible, "se conserva el cartel arcade de felicitaciones")
+	_check(game.result_detail.text == ("Completaste los 4 niveles\nPuntuación final: %06d" % level.score),
+		"la puntuación final queda en una línea separada")
 	game._physics_process(3.0)
-	_check(game.view == game.View.FINALE, "el cartel queda visible para poder leerlo")
-	game._physics_process(4.0)
-	_check(game.view == game.View.CREDITS and game.credits_background.visible and game.credits_background.color == Color.BLACK,
-		"la felicitación da paso automático a los créditos negros")
-	_check(game.credit_lines.size() == 3 and game.credit_lines[0].text == "AGRADECIMIENTOS ESPECIALES"
-		and game.credit_lines[1].text == "DOT" and game.credit_lines[2].text == "Que la fuerza y los FPS te acompañen."
-		and not game.next.visible, "los créditos nombran a Dot y agregan la frase de los FPS antes del OK")
+	_check(game.view == game.View.CREDITS and game.credits_background.visible and game.credits_background.color == Color.BLACK
+		and game.credits_intro_title.visible and not game.credit_lines[0].visible,
+		"el cartel da paso al nuevo relato sobre fondo negro")
+	_check(game.credits_intro_title.text == "LA BATALLA HA TERMINADO" and game.credits_intro_detail.text ==
+		"La galaxia está a salvo... por ahora.\n\nMiles de invasores fueron derrotados y, contra todo pronóstico, sobreviviste.",
+		"el relato conserva el título y los dos párrafos exactos")
+	game._physics_process(7.0)
+	_check(not game.credits_intro_title.visible and game.credit_lines[0].visible and game.credit_lines.size() == 3
+		and game.credit_lines[0].text == "AGRADECIMIENTOS ESPECIALES" and game.credit_lines[1].text == "DOT"
+		and game.credit_lines[2].text == "Que la fuerza y los FPS te acompañen." and not game.next.visible,
+		"después del relato llegan los agradecimientos y la frase de los FPS")
 	var old_y: float = game.credit_lines[1].position.y
 	game._physics_process(2.0)
 	_check(game.credit_lines[1].position.y < old_y and game.audio.music.stream == theme and game.audio.music.playing,

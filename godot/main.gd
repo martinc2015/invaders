@@ -10,8 +10,10 @@ const GOLD := Color("#ffdb95")
 const MOBILE_TAP_TIME := 0.10
 const MOBILE_LASER_INTERVAL := 0.30
 const STAGE_CLEAR_TIME := 2.8
-const FINALE_TIME := 6.2
-const CREDITS_TIME := 7.2
+const FINALE_TIME := 2.8
+const CREDITS_PROLOGUE_TIME := 6.2
+const CREDITS_CRAWL_TIME := 7.2
+const CREDITS_TIME := CREDITS_PROLOGUE_TIME + CREDITS_CRAWL_TIME
 
 class ScoreDisplay:
 	extends Control
@@ -114,6 +116,8 @@ var result_detail: Label
 var next: Button
 var finale_frame: ArcadeFrame
 var credits_background: ColorRect
+var credits_intro_title: Label
+var credits_intro_detail: Label
 var credit_lines: Array[Label] = []
 var credits_outro: Label
 var web: JavaScriptObject
@@ -130,6 +134,7 @@ func _ready() -> void:
 	art.level = level
 	level.player_fired.connect(audio.shot)
 	level.alien_destroyed.connect(audio.explosion)
+	level.raider_destroyed.connect(audio.bonus_coin)
 	level.player_hit.connect(_on_player_hit)
 
 	title = _label("ÓRBITA CERO", 105, WHITE)
@@ -210,6 +215,13 @@ func _ready() -> void:
 	credits_background.clip_contents = true
 	credits_background.z_index = 1
 	add_child(credits_background)
+	credits_intro_title = _label("LA BATALLA HA TERMINADO", 47, GOLD)
+	credits_intro_title.reparent(credits_background, false)
+	credits_intro_detail = _label(
+		"La galaxia está a salvo... por ahora.\n\nMiles de invasores fueron derrotados y, contra todo pronóstico, sobreviviste.",
+		29, GOLD)
+	credits_intro_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	credits_intro_detail.reparent(credits_background, false)
 	for entry in [["AGRADECIMIENTOS ESPECIALES", 32], ["DOT", 56], ["Que la fuerza y los FPS te acompañen.", 32]]:
 		var line := _label(entry[0], entry[1], GOLD)
 		line.reparent(credits_background, false)
@@ -356,7 +368,7 @@ func _layout() -> void:
 	_place(result_title, Rect2(center - 330, middle - 102, 660, 76))
 	_place(result_detail, Rect2(center - 324, middle - 20, 648, 48))
 	if view == View.FINALE:
-		_place(result_detail, Rect2(center - 300, middle - 28, 600, 116))
+		_place(result_detail, Rect2(center - 300, middle - 24, 600, 93))
 	_place(next, Rect2(center - 150, middle + 48, 300, 61))
 	if view == View.PAUSED:
 		_place(next, Rect2(center - 150, middle - 20, 300, 56))
@@ -408,8 +420,6 @@ func _show(next_view: View) -> void:
 		stage_button.visible = selector
 	levels_back.visible = selector
 	result_title.add_theme_color_override("font_color", GOLD if finale else WHITE)
-	result_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if finale else TextServer.AUTOWRAP_OFF
-	result_detail.add_theme_font_size_override("font_size", 24 if finale else 26)
 	next.z_index = 2 if credits else 0
 	next.visible = overlay or (credits and credits_done)
 	_update_hud()
@@ -496,6 +506,7 @@ func _toggle_audio() -> void:
 	if not audio.sound_on:
 		audio.laser.stop()
 		audio.blast.stop()
+		audio.coin.stop()
 	_sync_music()
 	if view == View.LIVE:
 		mute.release_focus()
@@ -544,9 +555,9 @@ func _result() -> void:
 		_show(View.STAGE_CLEAR)
 		return
 	if won:
-		result_title.add_theme_font_size_override("font_size", 41)
-		result_title.text = "LA BATALLA HA TERMINADO"
-		result_detail.text = "La galaxia está a salvo... por ahora.\n\nMiles de invasores fueron derrotados y, contra todo pronóstico, sobreviviste."
+		result_title.add_theme_font_size_override("font_size", 55)
+		result_title.text = "¡FELICITACIONES!"
+		result_detail.text = "Completaste los %d niveles\nPuntuación final: %06d" % [Level.LAST_STAGE, level.score]
 		ending_elapsed = 0.0
 		_show(View.FINALE)
 		return
@@ -565,13 +576,19 @@ func _begin_credits() -> void:
 
 
 func _layout_credits() -> void:
-	var fraction := clampf(ending_elapsed / CREDITS_TIME, 0.0, 1.0)
+	var showing_prologue := ending_elapsed < CREDITS_PROLOGUE_TIME
+	var fraction := clampf((ending_elapsed - CREDITS_PROLOGUE_TIME) / CREDITS_CRAWL_TIME, 0.0, 1.0)
 	var opacity := 1.0 - smoothstep(0.78, 1.0, fraction)
 	var center := size.x * 0.5
+	var middle := size.y * 0.5
+	credits_intro_title.visible = showing_prologue
+	credits_intro_detail.visible = showing_prologue
+	_place(credits_intro_title, Rect2(center - 420.0, middle - 132.0, 840.0, 76.0))
+	_place(credits_intro_detail, Rect2(center - 378.0, middle - 46.0, 756.0, 164.0))
 	for i in range(credit_lines.size()):
 		var line := credit_lines[i]
 		var height := 0.72 + i * 0.15 - fraction * 0.66
-		line.visible = not credits_done
+		line.visible = not credits_done and not showing_prologue
 		line.modulate.a = opacity
 		_place(line, Rect2(center - 390.0, size.y * height - 35.0, 780.0, 70.0))
 		line.pivot_offset = line.size * 0.5

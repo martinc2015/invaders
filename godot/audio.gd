@@ -3,6 +3,7 @@ extends Node
 var sound_on := true
 var laser: AudioStreamPlayer
 var blast: AudioStreamPlayer
+var coin: AudioStreamPlayer
 var music: AudioStreamPlayer
 const GAME_THEME = preload("res://stage-one.ogg")
 
@@ -10,6 +11,7 @@ const GAME_THEME = preload("res://stage-one.ogg")
 func _ready() -> void:
 	laser = _player(_sample(false), -8.0)
 	blast = _player(_sample(true), -5.0)
+	coin = _player(_coin_sample(), -10.0)
 	music = _player(GAME_THEME, -10.0)
 	music.max_polyphony = 1
 
@@ -35,6 +37,34 @@ func shot() -> void:
 func explosion() -> void:
 	if sound_on:
 		blast.play()
+
+
+func bonus_coin() -> void:
+	if sound_on:
+		coin.play()
+
+
+func _coin_sample() -> AudioStreamWAV:
+	const RATE := 22050
+	const NOTE_FRAMES := [1103, 2205]
+	const PITCHES := [987.77, 1318.51]
+	var pcm := PackedByteArray()
+	pcm.resize((NOTE_FRAMES[0] + NOTE_FRAMES[1]) * 2)
+	var offset := 0
+	for index in range(2):
+		var count: int = NOTE_FRAMES[index]
+		var pitch: float = PITCHES[index]
+		for frame in range(count):
+			var phase := TAU * pitch * frame / RATE
+			var env := minf(1.0, frame / 44.0) * pow(1.0 - float(frame) / count, 1.55)
+			var wave := sin(phase) * 0.72 + sin(phase * 2.0) * 0.22 + sin(phase * 3.0) * 0.06
+			pcm.encode_s16((offset + frame) * 2, int(wave * env * 23000.0))
+		offset += count
+	var sample := AudioStreamWAV.new()
+	sample.format = AudioStreamWAV.FORMAT_16_BITS
+	sample.mix_rate = RATE
+	sample.data = pcm
+	return sample
 
 
 func _player(sample: AudioStream, gain: float) -> AudioStreamPlayer:

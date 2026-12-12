@@ -3,6 +3,7 @@ extends RefCounted
 
 signal player_fired
 signal alien_destroyed
+signal raider_destroyed
 signal player_hit
 
 const FIELD := Vector2(960, 520)
@@ -14,6 +15,8 @@ const FLEET_SPEED := [1.0, 1.18, 1.33, 1.43]
 const FIRST_BOMB_DELAY := [1.2, 1.0, 0.88, 0.82]
 const BOMB_CADENCE := [Vector2(1.0, 1.27), Vector2(0.80, 1.04), Vector2(0.72, 0.92), Vector2(0.67, 0.87)]
 const BLAST_TIME := 0.32
+const RAIDER_AWARD := 1000
+const RAIDER_POPUP_TIME := 0.90
 const SHIP_SIZE := Vector2(52, 29)
 const LASER_INTERVAL := 0.185
 const PLAYER_BLAST_TIME := 0.55
@@ -149,10 +152,11 @@ func step(delta: float, move: float, firing: bool, fire_interval := LASER_INTERV
 		return
 	for index in range(bursts.size() - 1, -1, -1):
 		bursts[index].age += delta
-		if bursts[index].age >= BLAST_TIME:
+		var duration := RAIDER_POPUP_TIME if bool(bursts[index].raider) else BLAST_TIME
+		if bursts[index].age >= duration:
 			bursts.remove_at(index)
 	if fleet.is_empty():
-		if bursts.is_empty():
+		if not bursts.any(func(burst): return float(burst.age) < BLAST_TIME):
 			phase = Phase.WON
 		return
 
@@ -280,12 +284,13 @@ func _advance_lasers(delta: float) -> void:
 			continue
 		bursts.append({"pos": hit.rect.get_center(), "age": 0.0, "row": hit.row, "raider": hit.has("raider")})
 		if hit.has("raider"):
-			score += 100
+			score += RAIDER_AWARD
 			_reset_raider()
+			raider_destroyed.emit()
 		else:
 			fleet.erase(hit)
 			score += (4 - int(hit.row)) * 10
-		alien_destroyed.emit()
+			alien_destroyed.emit()
 
 
 func _advance_bombs(delta: float) -> void:

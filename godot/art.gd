@@ -339,8 +339,27 @@ func _draw_laser(shot: Rect2, tint: Color) -> void:
 
 
 func _draw_burst(burst: Dictionary) -> void:
-	var fade := 1.0 - float(burst.age) / Level.BLAST_TIME
+	var age: float = burst.age
 	var pos: Vector2 = burst.pos
+	if age < Level.BLAST_TIME:
+		_draw_burst_particles(burst, pos, 1.0 - age / Level.BLAST_TIME)
+	if burst.raider and level.phase != Level.Phase.WON:
+		_draw_raider_award(pos, age / Level.RAIDER_POPUP_TIME)
+
+
+func _draw_raider_award(pos: Vector2, progress: float) -> void:
+	var font := ThemeDB.fallback_font
+	const FONT_SIZE := 26
+	var label := "+%d" % Level.RAIDER_AWARD
+	var width := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1.0, FONT_SIZE).x
+	var left := clampf(pos.x - width * 0.5, 4.0, Level.FIELD.x - width - 4.0)
+	var baseline := Vector2(roundf(left), roundf(maxf(24.0, pos.y - 12.0 - progress * 15.0)))
+	var opacity := 1.0 - smoothstep(0.60, 1.0, progress)
+	draw_string_outline(font, baseline, label, HORIZONTAL_ALIGNMENT_LEFT, -1.0, FONT_SIZE, 4, Color(Color("#27162d"), opacity))
+	draw_string(font, baseline, label, HORIZONTAL_ALIGNMENT_LEFT, -1.0, FONT_SIZE, Color(GOLD, opacity))
+
+
+func _draw_burst_particles(burst: Dictionary, pos: Vector2, fade: float) -> void:
 	var palette := CRIMSON_COLORS if _in_crimson() else (NEBULA_COLORS if _in_nebula() else ALIEN_COLORS)
 	var tint: Color = RAIDER_COLOR if burst.get("raider", false) else palette[burst.row]
 	var travel := (1.0 - fade) * 47.0
