@@ -271,9 +271,27 @@ func _run() -> void:
 	level.fire()
 	_advance(level, 52)
 	game._physics_process(1.0 / 60.0)
-	_check(game.view == game.View.RESULT and game.result_title.text == "¡Victoria!" and level.stage == 4,
-		"la victoria final llega recién al completar el cuarto nivel")
+	_check(game.view == game.View.FINALE and game.result_title.text == "¡FELICITACIONES!" and level.stage == 4
+		and game.finale_frame.visible and not game.next.visible, "la victoria final muestra un cartel arcade")
+	game._physics_process(3.0)
+	_check(game.view == game.View.CREDITS and game.credits_background.visible and game.credits_background.color == Color.BLACK,
+		"la felicitación da paso automático a los créditos negros")
+	_check(game.credit_lines[1].text == "MARTÍN CASTRO" and game.credit_lines[2].text == "DOT" and not game.next.visible,
+		"los agradecimientos nombran a Martín Castro y Dot antes de habilitar OK")
+	var old_y: float = game.credit_lines[1].position.y
+	game._physics_process(2.0)
+	_check(game.credit_lines[1].position.y < old_y and game.audio.music.stream == theme and game.audio.music.playing,
+		"el texto asciende y la música sigue durante los créditos")
+	await _key(KEY_ENTER, true)
+	await _key(KEY_ENTER, false)
+	_check(game.view == game.View.CREDITS and not game.next.visible, "Enter no vuelve al menú antes de que pasen los créditos")
+	game._physics_process(6.0)
+	_check(game.next.visible and game.next.text == "OK" and not game.credit_lines[1].visible, "los créditos terminan y aparece OK")
 	game.next.pressed.emit()
+	_check(game.view == game.View.COVER and game.play.visible and not game.credits_background.visible,
+		"OK vuelve al menú principal sin empezar otra partida")
+	await _key(KEY_ENTER, true)
+	await _key(KEY_ENTER, false)
 	_check(game.view == game.View.LIVE and level.stage == 1 and level.lives == 3 and level.fleet.size() == 28
 		and level.shields.size() == 57 and level.score == 0, "volver a jugar empieza desde cero")
 	_check(game.audio.music.stream == theme and game.audio.music.playing, "volver a jugar inicia otra vez la pista adjunta")
