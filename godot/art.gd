@@ -7,6 +7,10 @@ const MINT := Color("#81fbd1")
 const CORAL := Color("#ff7996")
 const GOLD := Color("#ffd584")
 const ALIEN_COLORS := [Color("#ffae83"), Color("#f48ecb"), Color("#bf9bff"), Color("#77c9ff")]
+const NEBULA_COLORS := [Color("#ffdf81"), Color("#ff9867"), Color("#e3b9ff"), Color("#97ffdf")]
+const RAIDER_COLOR := Color("#fff18f")
+const BLUE_SHIELD := [Color("#29758b"), Color("#43a6b2"), Color("#85dfdd"), Color("#67c7c8")]
+const GREEN_SHIELD := [Color("#24724c"), Color("#36ad70"), Color("#a4ffd3"), Color("#62d696")]
 const PALETTE := {
 	"o": Color("#292345"), "w": Color("#f6f4ff"), "s": Color("#a5bce9"),
 	"b": Color("#558fd9"), "n": Color("#365181"), "c": Color("#88fff0"),
@@ -25,6 +29,9 @@ var ship_texture: ImageTexture
 var invader_texture: ImageTexture
 var command_texture: ImageTexture
 var star_glow: GradientTexture2D
+var nebula: GradientTexture2D
+var nebula_textures: Array[ImageTexture] = []
+var raider_texture: ImageTexture
 var sky: GradientTexture2D
 
 
@@ -50,6 +57,24 @@ func _ready() -> void:
 		".oxgppgggpgp", "oxggpggggpxp", "opggpggpcwxp", "oxppgggpcwxp",
 		".oxxxppggpxp", "...ooxppgpxp", ".....oooxxxo", "......xx.o.o",
 	])
+	nebula_textures = [
+		_sprite([
+			"...........o", "........o.ox", ".......oxoxg", ".....ooxxggw",
+			"...ooxppgggg", ".ooxppgggppp", "oxgpgppppcxw", "oxppggxxccxg",
+			".ooxx..oxxoo", "....o...o...",
+		]),
+		_sprite([
+			"..........oo", "......o..oxp", ".....oxooxgg", "...ooxgggpcw",
+			"..oxgppgppcx", "..oxpppxxggp", ".oxggxooxxoo", "oxxoo...oo..",
+			"oo..........", "............",
+		]),
+	]
+	raider_texture = _sprite([
+		"..........oooo", ".......oooxggg", ".....ooxppgwww", "...ooxpggggccc",
+		".ooxgggggggggg", "oxppggpgpgpgpg", "ooxxxxxggggggg", "....ooxxxxxxxx",
+		".......o.c..c.", ".........c..c.",
+	])
+	nebula = _glow(Color("#63416f"), Color("#170d26"), Vector2(0.78, 0.43))
 	sky = _glow(Color("#243160"), INK, Vector2(0.75, 0.38))
 	star_glow = _glow(Color(0.38, 0.78, 0.98, 0.78), Color(0.10, 0.39, 0.95, 0.0), Vector2(0.5, 0.5))
 
@@ -87,8 +112,12 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+func _in_nebula() -> bool:
+	return not opening and level != null and level.stage == 2
+
+
 func _draw() -> void:
-	draw_texture_rect(sky, Rect2(Vector2.ZERO, screen), false)
+	draw_texture_rect(nebula if _in_nebula() else sky, Rect2(Vector2.ZERO, screen), false)
 	_draw_stars()
 	_draw_planet()
 	if opening:
@@ -117,6 +146,13 @@ func _draw_planet() -> void:
 	var center := screen * (Vector2(0.77, 0.49) if opening else Vector2(0.86, 0.32))
 	center += Vector2(sin(elapsed * 0.24) * 13.0, 0.0)
 	var ring := Vector2(radius * 1.53, radius * 0.36)
+	if _in_nebula():
+		_draw_ring(center, ring, PI, TAU, Color("#b379c6"))
+		draw_circle(center, radius, Color("#56305d"), true, -1.0, true)
+		draw_circle(center + Vector2(-radius * 0.16, radius * 0.08), radius * 0.83, Color("#321b48"), true, -1.0, true)
+		draw_arc(center, radius, -2.58, 0.21, 68, Color("#f4aafb"), radius * 0.025, true)
+		_draw_ring(center, ring, 0, PI, Color("#db9fe4"))
+		return
 	_draw_ring(center, ring, PI, TAU, Color("#596da2"))
 	draw_texture_rect(star_glow, Rect2(center - Vector2.ONE * radius * 1.42, Vector2.ONE * radius * 2.84), false, Color(1, 1, 1, 0.41))
 	draw_circle(center, radius, Color("#182845"), true, -1.0, true)
@@ -170,9 +206,10 @@ func _draw_craft(texture: ImageTexture, center: Vector2, extent: Vector2, tint: 
 
 
 func _draw_arena() -> void:
+	var violet := _in_nebula()
 	var zone := Rect2(Vector2.ZERO, Level.FIELD)
 	draw_rect(zone, Color(0.023, 0.035, 0.095, 0.67))
-	draw_rect(zone, Color("#53668f"), false, 1.5)
+	draw_rect(zone, Color("#a680b6") if violet else Color("#53668f"), false, 1.5)
 	var defense := Level.DEFENSE
 	draw_rect(Rect2(0, defense, Level.FIELD.x, Level.FIELD.y - defense), Color(0.09, 0.15, 0.28, 0.5))
 	for x in range(16, int(Level.FIELD.x), 30):
@@ -183,21 +220,26 @@ func _draw_arena() -> void:
 		draw_line(corner, corner + Vector2(0, inward.y * 21), MINT, 3)
 	for alien in level.fleet:
 		var box: Rect2 = alien.rect
-		var tint: Color = ALIEN_COLORS[alien.row]
-		var sprite := command_texture if int(alien.row) < 2 else invader_texture
+		var tint: Color = (NEBULA_COLORS if violet else ALIEN_COLORS)[alien.row]
+		var sprite: ImageTexture = nebula_textures[int(alien.row) % 2] if violet else (command_texture if int(alien.row) < 2 else invader_texture)
 		draw_texture_rect(sprite, box, false, tint)
 		var glint := 0.45 + sin(elapsed * 8 + float(alien.column)) * 0.22
 		draw_rect(Rect2(box.get_center() + Vector2(-3, 5), Vector2(6, 2)), Color(tint, glint))
+	if not level.raider.is_empty():
+		var box: Rect2 = level.raider.rect
+		draw_rect(box.grow(5), Color(RAIDER_COLOR, 0.16))
+		draw_texture_rect(raider_texture, box, false)
+	var shield_colors := GREEN_SHIELD if violet else BLUE_SHIELD
 	for segment in level.shields:
 		var tile: Rect2 = segment.rect
-		draw_rect(tile, Color("#29758b"))
-		draw_rect(tile.grow(-1), Color("#43a6b2"))
-		draw_rect(Rect2(tile.position + Vector2(2, 2), Vector2(tile.size.x - 4, 3)), Color("#85dfdd"))
-		draw_line(tile.position + Vector2(2, 6), tile.end - Vector2(2, 2), Color("#67c7c8"), 1)
+		draw_rect(tile, shield_colors[0])
+		draw_rect(tile.grow(-1), shield_colors[1])
+		draw_rect(Rect2(tile.position + Vector2(2, 2), Vector2(tile.size.x - 4, 3)), shield_colors[2])
+		draw_line(tile.position + Vector2(2, 6), tile.end - Vector2(2, 2), shield_colors[3], 1)
 	for shot in level.lasers:
 		_draw_player_laser(shot)
 	for shot in level.bombs:
-		_draw_laser(shot, CORAL)
+		_draw_laser(shot, Color("#ffb66b") if violet else CORAL)
 	if level.phase == Level.Phase.RESPAWNING:
 		_draw_player_blast(level.death_center, level.death_elapsed)
 	elif not level.final_hit and (level.immunity <= 0.0 or fmod(level.immunity * 13, 2) < 1):
@@ -243,7 +285,7 @@ func _draw_laser(shot: Rect2, tint: Color) -> void:
 func _draw_burst(burst: Dictionary) -> void:
 	var fade := 1.0 - float(burst.age) / Level.BLAST_TIME
 	var pos: Vector2 = burst.pos
-	var tint: Color = ALIEN_COLORS[burst.row]
+	var tint: Color = RAIDER_COLOR if burst.get("raider", false) else (NEBULA_COLORS if _in_nebula() else ALIEN_COLORS)[burst.row]
 	var travel := (1.0 - fade) * 47.0
 	for index in range(12):
 		var angle := float(index) * TAU / 12.0 + float(burst.row) * 0.37

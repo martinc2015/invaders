@@ -9,9 +9,11 @@ const MINT := Color("#8ff8d3")
 const GOLD := Color("#ffdb95")
 const MOBILE_TAP_TIME := 0.10
 const MOBILE_LASER_INTERVAL := 0.36
+const STAGE_CLEAR_TIME := 2.8
 
-enum View { COVER, LIVE, PAUSED, RESULT }
+enum View { COVER, LIVE, PAUSED, RESULT, STAGE_CLEAR }
 var view := View.COVER
+var stage_clear_delay := 0.0
 var level := Level.new()
 var art := Art.new()
 var audio := Audio.new()
@@ -246,10 +248,10 @@ func _layout() -> void:
 
 func _show(next_view: View) -> void:
 	view = next_view
-	audio.sync_music(view == View.LIVE, view == View.PAUSED)
+	audio.sync_music(view == View.LIVE, view == View.PAUSED or view == View.STAGE_CLEAR)
 	_clear_input()
 	var cover := view == View.COVER
-	var overlay := view == View.PAUSED or view == View.RESULT
+	var overlay := view == View.PAUSED or view == View.RESULT or view == View.STAGE_CLEAR
 	art.opening = cover
 	title.visible = cover
 	subtitle.visible = cover
@@ -291,7 +293,7 @@ func _toggle_audio() -> void:
 	if not audio.sound_on:
 		audio.laser.stop()
 		audio.blast.stop()
-	audio.sync_music(view == View.LIVE, view == View.PAUSED)
+	audio.sync_music(view == View.LIVE, view == View.PAUSED or view == View.STAGE_CLEAR)
 	if view == View.LIVE:
 		mute.release_focus()
 
@@ -307,7 +309,11 @@ func _toggle_pause() -> void:
 
 
 func _continue_or_restart() -> void:
-	if view == View.PAUSED:
+	if view == View.STAGE_CLEAR:
+		if level.next_stage():
+			result_title.add_theme_font_size_override("font_size", 64)
+			_show(View.LIVE)
+	elif view == View.PAUSED:
 		_show(View.LIVE)
 	elif view == View.RESULT:
 		if level.phase == Level.Phase.LOST:
@@ -320,6 +326,14 @@ func _continue_or_restart() -> void:
 
 func _result() -> void:
 	var won := level.phase == Level.Phase.WON
+	if won and level.stage < Level.LAST_STAGE:
+		stage_clear_delay = STAGE_CLEAR_TIME
+		result_title.add_theme_font_size_override("font_size", 54)
+		result_title.text = "¡Felicitaciones!"
+		result_detail.text = "Pasaste el nivel 1. Ahora: Nebulosa Violeta."
+		next.text = "Ir al nivel 2"
+		_show(View.STAGE_CLEAR)
+		return
 	result_title.text = "¡Victoria!" if won else "GAME OVER"
 	var outcome := "Derribaste toda la flota." if won else level.defeat
 	result_detail.text = "%s   Puntaje: %d" % [outcome, level.score]
@@ -354,6 +368,11 @@ func _held(action: String) -> bool:
 
 
 func _physics_process(delta: float) -> void:
+	if view == View.STAGE_CLEAR:
+		stage_clear_delay -= delta
+		if stage_clear_delay <= 0.0:
+			_continue_or_restart()
+		return
 	if view != View.LIVE:
 		return
 	var move := float(int(_held("right")) - int(_held("left")))
@@ -398,7 +417,7 @@ func _input(event: InputEvent) -> void:
 			_start()
 		get_viewport().set_input_as_handled()
 		return
-	if view == View.RESULT and (key == KEY_ENTER or key == KEY_KP_ENTER) and event.pressed and not event.echo:
+	if (view == View.RESULT or view == View.STAGE_CLEAR) and (key == KEY_ENTER or key == KEY_KP_ENTER) and event.pressed and not event.echo:
 		_continue_or_restart()
 		get_viewport().set_input_as_handled()
 		return

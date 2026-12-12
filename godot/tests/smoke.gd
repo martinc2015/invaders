@@ -56,7 +56,7 @@ func _run() -> void:
 	await _key(KEY_ENTER, false)
 	_check(game.view == game.View.LIVE and not game.play.visible, "Enter va directo de portada a nivel")
 	_check(game.audio.music.playing and not game.audio.music.stream_paused, "la música empieza al jugar")
-	_check(level.lives == 3 and level.fleet.size() == 28 and level.shields.size() == 38, "nivel único, tres reservas, 28 naves y dos escudos")
+	_check(level.lives == 3 and level.fleet.size() == 28 and level.shields.size() == 38, "primer nivel, tres reservas, 28 naves y dos escudos")
 	_check(_shown_reserves(game) == 3 and game.life_icons.all(func(icon): return icon.texture == game.art.ship_texture),
 		"se ven tres íconos pequeños de la nave del jugador")
 	game._physics_process(1.0 / 60.0)
@@ -163,9 +163,51 @@ func _run() -> void:
 	_check(level.score == 40 and level.fleet.is_empty() and not level.bursts.is_empty(), "último impacto suma puntaje y crea una explosión antes del final")
 	_advance(level, 26)
 	game._physics_process(1.0 / 60.0)
-	_check(game.view == game.View.RESULT and game.result_title.text == "¡Victoria!" and level.fleet.is_empty(), "una victoria termina el único nivel")
+	_check(game.view == game.View.STAGE_CLEAR and game.result_title.text == "¡Felicitaciones!" and level.stage == 1,
+		"el último enemigo del nivel 1 da paso a las felicitaciones")
+	level.lives = 2
+	level.shields.pop_back()
+	game._physics_process(1.0)
+	_check(game.view == game.View.STAGE_CLEAR, "la felicitación da tiempo a leer")
+	game._physics_process(2.0)
+	_check(game.view == game.View.LIVE and level.stage == 2 and level.score == 40 and level.lives == 2
+		and level.shields.size() == 38 and game.art._in_nebula(), "nivel 2 automático: conserva puntaje y reservas, cambia la paleta y repone escudos")
+	_check(game.art.nebula_textures[0].get_image().get_data() != game.art.invader_texture.get_image().get_data(),
+		"la segunda flota tiene nuevos sprites")
+	var wave_one := Level.new()
+	wave_one.reset()
+	var start_one: float = wave_one.fleet[0].rect.position.x
+	var start_two: float = level.fleet[0].rect.position.x
+	wave_one.step(0.05, 0.0, false)
+	level.step(0.05, 0.0, false)
+	_check(level.fleet[0].rect.position.x - start_two > wave_one.fleet[0].rect.position.x - start_one,
+		"la formación del nivel 2 es más rápida")
+	_check(level.raider_arrival > 0.0 and level.raider_arrival <= 8.0 and wave_one.raider.is_empty(),
+		"la nave sorpresa queda programada solo para el nivel 2")
+	level.bomb_delay = 99.0
+	level.raider_arrival = 0.0
+	var old_bomb_count := level.bombs.size()
+	for tick in range(165):
+		level._move_raider(1.0 / 60.0)
+	_check(not level.raider.is_empty() and level.bombs.size() >= old_bomb_count + 2,
+		"la nave sorpresa cruza y dispara varias veces de forma independiente")
+	var bonus_box: Rect2 = level.raider.rect
+	level.lasers.append(Rect2(bonus_box.get_center().x - 3, bonus_box.end.y + 1, 6, 17))
+	level._advance_lasers(1.0 / 60.0)
+	_check(level.raider.is_empty() and level.score == 140 and level.fleet.size() == 28,
+		"derribar la nave sorpresa suma 100 sin quitar enemigos a la formación")
+	level.raider_arrival = 0.0
+	level._move_raider(1.0 / 60.0)
+	level.fleet = [{"rect": Rect2(455, 348, 49, 30), "row": 0, "column": 0}]
+	level.laser_delay = 0.0
+	level.fire()
+	_advance(level, 44)
+	game._physics_process(1.0 / 60.0)
+	_check(game.view == game.View.RESULT and game.result_title.text == "¡Victoria!" and level.stage == 2,
+		"ganar nivel 2 da la victoria final sin esperar a la nave opcional")
 	game.next.pressed.emit()
-	_check(game.view == game.View.LIVE and level.lives == 3 and level.fleet.size() == 28 and level.shields.size() == 38 and level.score == 0, "reiniciar desde la victoria restaura el nivel completo")
+	_check(game.view == game.View.LIVE and level.stage == 1 and level.lives == 3 and level.fleet.size() == 28
+		and level.shields.size() == 38 and level.score == 0, "volver a jugar empieza desde cero")
 
 	level.bomb_delay = 99
 	var shown := [_shown_reserves(game)]

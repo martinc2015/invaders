@@ -8,6 +8,7 @@ signal player_hit
 const FIELD := Vector2(960, 520)
 const DEFENSE := 450.0
 const FLEET_SIZE := 28
+const LAST_STAGE := 2
 const BLAST_TIME := 0.32
 const SHIP_SIZE := Vector2(52, 29)
 const LASER_INTERVAL := 0.185
@@ -20,6 +21,12 @@ const SHIELD_PATTERN := ["..###..", ".#####.", "#######", "##...##"]
 
 enum Phase { PLAYING, RESPAWNING, WON, LOST }
 var phase := Phase.PLAYING
+var stage := 1
+var raider: Dictionary = {}
+var raider_arrival := 0.0
+var raider_reload := 0.0
+var raider_direction := 1.0
+var raider_clock := 0.0
 var score := 0
 var lives := STARTING_RESERVES  # Spare ships; does not count the one in play.
 var defeat := ""
@@ -40,9 +47,26 @@ var rng := RandomNumberGenerator.new()
 
 
 func reset() -> void:
-	phase = Phase.PLAYING
+	stage = 1
 	score = 0
 	lives = STARTING_RESERVES
+	_load_wave()
+
+
+func next_stage() -> bool:
+	if phase != Phase.WON or stage >= LAST_STAGE:
+		return false
+	stage += 1
+	_load_wave()
+	return true
+
+
+func _load_wave() -> void:
+	phase = Phase.PLAYING
+	raider.clear()
+	raider_arrival = rng.randf_range(4.0, 8.0) if stage == 2 else 0.0
+	raider_reload = 0.0
+	raider_clock = 0.0
 	defeat = ""
 	ship = Rect2(SHIP_START, SHIP_SIZE)
 	fleet.clear()
@@ -53,14 +77,15 @@ func reset() -> void:
 	direction = 1
 	immunity = 0.0
 	laser_delay = 0.0
-	bomb_delay = 1.2
+	bomb_delay = 1.0 if stage == 2 else 1.2
 	death_center = Vector2.ZERO
 	death_elapsed = 0.0
 	final_hit = false
 	for row in range(4):
 		for column in range(7):
 			fleet.append({
-				"rect": Rect2(143 + column * 101, 48 + row * 54, 49, 30),
+				"rect": Rect2(119 + column * 107 + (22 if row % 2 else 0), 61 + row * 50, 49, 30)
+					if stage == 2 else Rect2(143 + column * 101, 48 + row * 54, 49, 30),
 				"row": row,
 				"column": column,
 			})
@@ -101,10 +126,13 @@ func step(delta: float, move: float, firing: bool, fire_interval := LASER_INTERV
 		fire(fire_interval)
 
 	_move_fleet(delta)
+	if stage == 2:
+		_move_raider(delta)
 	_advance_lasers(delta)
 	if fleet.is_empty():
 		lasers.clear()
 		bombs.clear()
+		raider.clear()
 		return
 	for alien in fleet:
 		if alien.rect.end.y >= DEFENSE:
@@ -116,7 +144,8 @@ func step(delta: float, move: float, firing: bool, fire_interval := LASER_INTERV
 
 
 func _move_fleet(delta: float) -> void:
-	var stride := direction * (55.0 + (FLEET_SIZE - fleet.size()) * 3.2) * delta
+	var speed := (55.0 + (FLEET_SIZE - fleet.size()) * 3.2) * (1.18 if stage == 2 else 1.0)
+	var stride := direction * speed * delta
 	var bounce := false
 	for alien in fleet:
 		if alien.rect.position.x + stride < 22 or alien.rect.end.x + stride > FIELD.x - 22:
@@ -139,7 +168,36 @@ func _fleet_fire(delta: float) -> void:
 	var shooters := front.values()
 	var source: Rect2 = shooters[rng.randi_range(0, shooters.size() - 1)]
 	bombs.append(Rect2(source.get_center().x - 4, source.end.y, 8, 15))
-	bomb_delay = rng.randf_range(1.0, 1.27)
+	bomb_delay = rng.randf_range(0.80, 1.04) if stage == 2 else rng.randf_range(1.0, 1.27)
+
+
+func _move_raider(delta: float) -> void:
+	if raider.is_empty():
+		raider_arrival -= delta
+		if raider_arrival > 0.0:
+			return
+		raider_direction = 1.0 if rng.randf() < 0.5 else -1.0
+		raider_clock = 0.0
+		raider_reload = 0.62
+		raider = {"rect": Rect2(-60 if raider_direction > 0.0 else FIELD.x, 21, 56, 24), "raider": true, "row": 0}
+	var box: Rect2 = raider.rect
+	raider_clock += delta
+	box.position.x += raider_direction * 235.0 * delta
+	box.position.y = 21.0 + sin(raider_clock * 3.0) * 7.0
+	raider.rect = box
+	if box.end.x < -4.0 or box.position.x > FIELD.x + 4.0:
+		if raider_clock > 1.0:
+			_reset_raider()
+		return
+	raider_reload -= delta
+	if raider_reload <= 0.0 and box.get_center().x > 45.0 and box.get_center().x < FIELD.x - 45.0:
+		bombs.append(Rect2(box.get_center().x - 4, box.end.y, 8, 15))
+		raider_reload = rng.randf_range(1.25, 1.55)
+
+
+func _reset_raider() -> void:
+	raider.clear()
+	raider_arrival = rng.randf_range(9.0, 15.0)
 
 
 func _first_impact(shot: Rect2, travel: float, targets: Array[Dictionary]) -> Dictionary:
@@ -163,6 +221,8 @@ func _advance_lasers(delta: float) -> void:
 		var shot := lasers[index]
 		var targets := shields.duplicate()
 		targets.append_array(fleet)
+		if not raider.is_empty():
+			targets.append(raider)
 		var hit := _first_impact(shot, travel, targets)
 		shot.position.y += travel
 		if hit.is_empty():
@@ -175,9 +235,13 @@ func _advance_lasers(delta: float) -> void:
 		if not hit.has("row"):
 			shields.erase(hit)
 			continue
-		fleet.erase(hit)
-		score += (4 - int(hit.row)) * 10
-		bursts.append({"pos": hit.rect.get_center(), "age": 0.0, "row": hit.row})
+		bursts.append({"pos": hit.rect.get_center(), "age": 0.0, "row": hit.row, "raider": hit.has("raider")})
+		if hit.has("raider"):
+			score += 100
+			_reset_raider()
+		else:
+			fleet.erase(hit)
+			score += (4 - int(hit.row)) * 10
 		alien_destroyed.emit()
 
 
