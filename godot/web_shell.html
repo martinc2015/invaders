@@ -303,6 +303,33 @@
         delete config.fileSizes["index.pck"];
       }
     }
+    // Godot owns the soundtrack and its position across screens. Resume its
+    // Web Audio context on a real page gesture, including HTML menu controls.
+    const gameAudioContexts = new Set();
+    const audioConstructors = [];
+    for (const name of ["AudioContext", "webkitAudioContext"]) {
+      const NativeContext = window[name];
+      if (typeof NativeContext !== "function") continue;
+      const tracked = new Proxy(NativeContext, {
+        construct(target, args, newTarget) {
+          const context = Reflect.construct(target, args, newTarget);
+          gameAudioContexts.add(context);
+          return context;
+        },
+      });
+      window[name] = tracked;
+      audioConstructors.push([name, NativeContext, tracked]);
+    }
+    const resumeGameAudio = event => {
+      if (!event.isTrusted) return;
+      for (const ctx of gameAudioContexts) {
+        if (ctx.state === "suspended" || ctx.state === "interrupted") ctx.resume().catch(() => {});
+      }
+    };
+    for (const gesture of ["pointerup", "touchend", "click", "keydown"]) {
+      document.addEventListener(gesture, resumeGameAudio, {capture: true, passive: true});
+    }
+
     const engine = new Engine(config);
     engine.startGame({
       onProgress(received, total) {
@@ -313,6 +340,10 @@
     }).catch(() => {
       status.hidden = false;
       status.textContent = "No se pudo cargar Órbita Cero. Verificá que el navegador tenga WebGL 2 activado.";
+    }).finally(() => {
+      for (const [name, original, tracked] of audioConstructors) {
+        if (window[name] === tracked) window[name] = original;
+      }
     });
   </script>
 </body>
