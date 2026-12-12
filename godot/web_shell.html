@@ -279,6 +279,23 @@
 
     const config = $GODOT_CONFIG;
     config.canvas = canvas;
+    if (window.invadersIsMobileTouch()) {
+      // Render to a smaller backing buffer, not a smaller on-screen arena.
+      config.canvasResizePolicy = 0;
+      const resizeMobileCanvas = () => {
+        const {width, height} = canvas.getBoundingClientRect();
+        if (width < 1 || height < 1) return;
+        const scale = Math.min(window.devicePixelRatio || 1, 1.35,
+          Math.max(1, Math.sqrt(850000 / (width * height))));
+        const pixelsWide = Math.max(1, Math.round(width * scale));
+        const pixelsHigh = Math.max(1, Math.round(height * scale));
+        if (canvas.width !== pixelsWide) canvas.width = pixelsWide;
+        if (canvas.height !== pixelsHigh) canvas.height = pixelsHigh;
+      };
+      resizeMobileCanvas();
+      new ResizeObserver(resizeMobileCanvas).observe(stage);
+      window.addEventListener("resize", resizeMobileCanvas);
+    }
     if (window.invadersMainPack) {
       config.mainPack = window.invadersMainPack;
       if (config.fileSizes && config.fileSizes["index.pck"] !== undefined) {

@@ -486,6 +486,19 @@ func _check_mobile(game: Control) -> void:
 	game.mobile_web = true
 	game._start()
 	_check_phone_layout(game)
+	_check(not game.art.reuse_space, "el escritorio mantiene las estrellas animadas")
+	game.art.enable_mobile_rendering()
+	game.art._process(0.0)
+	_check(game.art.space_layer.show_behind_parent and game.art.cached_space_stage == 1,
+		"el celular reutiliza la capa de espacio detrás de la arena")
+	var cached_area: Vector2 = game.art.cached_space_size
+	game.size += Vector2(120, 0)
+	game._layout()
+	game.art._process(0.0)
+	_check(game.art.cached_space_size != cached_area and game.art.cached_space_size == game.size,
+		"la capa de espacio se vuelve a preparar al cambiar el tamaño")
+	game.size -= Vector2(120, 0)
+	game._layout()
 	_check(is_equal_approx(desktop_music, -10.0) and is_equal_approx(game.audio.music.volume_db, -6.0),
 		"la música gana 4 dB solo en celular")
 	_check(Vector3(game.audio.laser.volume_db, game.audio.blast.volume_db, game.audio.coin.volume_db) == effect_levels,

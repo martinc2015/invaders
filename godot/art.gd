@@ -22,6 +22,13 @@ const PALETTE := {
 	"g": Color("#ffe0a9"), "p": Color("#d95d8e"),
 }
 
+class SpaceLayer extends Node2D:
+	var paint: Callable
+
+	func _draw() -> void:
+		paint.call(self)
+
+
 var level: Level
 var opening := true
 var screen := Vector2(960, 660)
@@ -31,6 +38,11 @@ var field_aspect := 1.0
 var cover_focus := Vector2(0.49, 0.48)
 var cover_scale := 1.0
 var elapsed := 0.0
+var reuse_space := false
+var space_layer: SpaceLayer
+var cached_space_size := Vector2.ZERO
+var cached_space_opening := false
+var cached_space_stage := -1
 var stars: Array[Vector3] = []
 var ship_texture: ImageTexture
 var invader_texture: ImageTexture
@@ -120,8 +132,23 @@ func _glow(center: Color, edge: Color, origin: Vector2) -> GradientTexture2D:
 	return texture
 
 
+func enable_mobile_rendering() -> void:
+	reuse_space = true
+	space_layer = SpaceLayer.new()
+	space_layer.show_behind_parent = true
+	space_layer.paint = _draw_cached_space
+	add_child(space_layer)
+
+
 func _process(delta: float) -> void:
 	elapsed += delta
+	if reuse_space:
+		var stage := 0 if opening or level == null else level.stage
+		if screen != cached_space_size or opening != cached_space_opening or stage != cached_space_stage:
+			cached_space_size = screen
+			cached_space_opening = opening
+			cached_space_stage = stage
+			space_layer.queue_redraw()
 	queue_redraw()
 
 
@@ -138,16 +165,8 @@ func _in_indigo() -> bool:
 
 
 func _draw() -> void:
-	var backdrop := sky
-	if _in_indigo():
-		backdrop = indigo_sky
-	elif _in_crimson():
-		backdrop = crimson_sky
-	elif _in_nebula():
-		backdrop = nebula
-	draw_texture_rect(backdrop, Rect2(Vector2.ZERO, screen), false)
-	_draw_stars()
-	_draw_planet()
+	if not reuse_space:
+		_draw_space(self, elapsed)
 	if opening:
 		_draw_cover()
 		return
@@ -158,61 +177,78 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 
 
-func _draw_stars() -> void:
+func _draw_cached_space(target: Node2D) -> void:
+	_draw_space(target, 0.0)
+
+
+func _draw_space(target: Node2D, time: float) -> void:
+	var backdrop := sky
+	if _in_indigo():
+		backdrop = indigo_sky
+	elif _in_crimson():
+		backdrop = crimson_sky
+	elif _in_nebula():
+		backdrop = nebula
+	target.draw_texture_rect(backdrop, Rect2(Vector2.ZERO, screen), false)
+	_draw_stars(target, time)
+	_draw_planet(target, time)
+
+
+func _draw_stars(target: Node2D, time: float) -> void:
 	for star in stars:
 		var depth := star.z + 1.0
-		var x := fposmod(star.x * screen.x + elapsed * depth * depth * 2.4, screen.x)
-		var y := fposmod(star.y * screen.y + elapsed * depth * 1.6, screen.y)
+		var x := fposmod(star.x * screen.x + time * depth * depth * 2.4, screen.x)
+		var y := fposmod(star.y * screen.y + time * depth * 1.6, screen.y)
 		var tint := Color(0.62, 0.71, 1.0, 0.16 + depth * 0.17)
-		draw_circle(Vector2(x, y), depth * 0.52, tint)
+		target.draw_circle(Vector2(x, y), depth * 0.52, tint)
 		if depth == 3.0:
-			draw_line(Vector2(x - 3, y), Vector2(x + 3, y), Color(0.55, 0.75, 1, 0.38), 1)
+			target.draw_line(Vector2(x - 3, y), Vector2(x + 3, y), Color(0.55, 0.75, 1, 0.38), 1)
 
 
-func _draw_planet() -> void:
+func _draw_planet(target: Node2D, time: float) -> void:
 	var radius := minf(screen.x, screen.y) * (0.34 if opening else 0.26)
 	var center := screen * (Vector2(0.77, 0.49) if opening else Vector2(0.86, 0.32))
-	center += Vector2(sin(elapsed * 0.24) * 13.0, 0.0)
+	center += Vector2(sin(time * 0.24) * 13.0, 0.0)
 	var ring := Vector2(radius * 1.53, radius * 0.36)
 	if _in_indigo():
-		_draw_ring(center, ring, PI, TAU, Color("#7299ca"))
-		draw_circle(center, radius, Color("#263f6e"), true, -1.0, true)
-		draw_circle(center + Vector2(-radius * 0.16, radius * 0.08), radius * 0.83, Color("#172343"), true, -1.0, true)
-		draw_arc(center, radius, -2.58, 0.21, 68, Color("#96d8ff"), radius * 0.025, true)
-		_draw_ring(center, ring, 0, PI, Color("#a8b4f8"))
+		_draw_ring(target, center, ring, PI, TAU, Color("#7299ca"))
+		target.draw_circle(center, radius, Color("#263f6e"), true, -1.0, true)
+		target.draw_circle(center + Vector2(-radius * 0.16, radius * 0.08), radius * 0.83, Color("#172343"), true, -1.0, true)
+		target.draw_arc(center, radius, -2.58, 0.21, 68, Color("#96d8ff"), radius * 0.025, true)
+		_draw_ring(target, center, ring, 0, PI, Color("#a8b4f8"))
 		return
 	if _in_crimson():
-		_draw_ring(center, ring, PI, TAU, Color("#c96172"))
-		draw_circle(center, radius, Color("#703240"), true, -1.0, true)
-		draw_circle(center + Vector2(-radius * 0.15, radius * 0.10), radius * 0.83, Color("#411e35"), true, -1.0, true)
-		draw_arc(center, radius, -2.58, 0.21, 68, Color("#ffaa88"), radius * 0.025, true)
-		_draw_ring(center, ring, 0, PI, Color("#f9838f"))
+		_draw_ring(target, center, ring, PI, TAU, Color("#c96172"))
+		target.draw_circle(center, radius, Color("#703240"), true, -1.0, true)
+		target.draw_circle(center + Vector2(-radius * 0.15, radius * 0.10), radius * 0.83, Color("#411e35"), true, -1.0, true)
+		target.draw_arc(center, radius, -2.58, 0.21, 68, Color("#ffaa88"), radius * 0.025, true)
+		_draw_ring(target, center, ring, 0, PI, Color("#f9838f"))
 		return
 	if _in_nebula():
-		_draw_ring(center, ring, PI, TAU, Color("#b379c6"))
-		draw_circle(center, radius, Color("#56305d"), true, -1.0, true)
-		draw_circle(center + Vector2(-radius * 0.16, radius * 0.08), radius * 0.83, Color("#321b48"), true, -1.0, true)
-		draw_arc(center, radius, -2.58, 0.21, 68, Color("#f4aafb"), radius * 0.025, true)
-		_draw_ring(center, ring, 0, PI, Color("#db9fe4"))
+		_draw_ring(target, center, ring, PI, TAU, Color("#b379c6"))
+		target.draw_circle(center, radius, Color("#56305d"), true, -1.0, true)
+		target.draw_circle(center + Vector2(-radius * 0.16, radius * 0.08), radius * 0.83, Color("#321b48"), true, -1.0, true)
+		target.draw_arc(center, radius, -2.58, 0.21, 68, Color("#f4aafb"), radius * 0.025, true)
+		_draw_ring(target, center, ring, 0, PI, Color("#db9fe4"))
 		return
-	_draw_ring(center, ring, PI, TAU, Color("#596da2"))
-	draw_texture_rect(star_glow, Rect2(center - Vector2.ONE * radius * 1.42, Vector2.ONE * radius * 2.84), false, Color(1, 1, 1, 0.41))
-	draw_circle(center, radius, Color("#182845"), true, -1.0, true)
-	draw_circle(center + Vector2(-radius * 0.08, radius * 0.06), radius * 0.89, Color("#141e3a"), true, -1.0, true)
-	draw_circle(center + Vector2(-radius * 0.20, radius * 0.10), radius * 0.73, Color("#10192f"), true, -1.0, true)
-	draw_arc(center, radius, -2.59, 0.37, 68, Color("#6089bc"), radius * 0.018, true)
-	draw_arc(center, radius - 5.0, -2.3, -0.15, 56, Color("#8cb4d4"), 1.5, true)
-	_draw_ring(center, ring, 0, PI, Color("#758fbd"))
+	_draw_ring(target, center, ring, PI, TAU, Color("#596da2"))
+	target.draw_texture_rect(star_glow, Rect2(center - Vector2.ONE * radius * 1.42, Vector2.ONE * radius * 2.84), false, Color(1, 1, 1, 0.41))
+	target.draw_circle(center, radius, Color("#182845"), true, -1.0, true)
+	target.draw_circle(center + Vector2(-radius * 0.08, radius * 0.06), radius * 0.89, Color("#141e3a"), true, -1.0, true)
+	target.draw_circle(center + Vector2(-radius * 0.20, radius * 0.10), radius * 0.73, Color("#10192f"), true, -1.0, true)
+	target.draw_arc(center, radius, -2.59, 0.37, 68, Color("#6089bc"), radius * 0.018, true)
+	target.draw_arc(center, radius - 5.0, -2.3, -0.15, 56, Color("#8cb4d4"), 1.5, true)
+	_draw_ring(target, center, ring, 0, PI, Color("#758fbd"))
 
 
-func _draw_ring(center: Vector2, ring: Vector2, start: float, stop: float, color: Color) -> void:
+func _draw_ring(target: Node2D, center: Vector2, ring: Vector2, start: float, stop: float, color: Color) -> void:
 	for offset in [0.0, 6.0, 11.0]:
 		var points := PackedVector2Array()
 		for index in range(49):
 			var angle := lerpf(start, stop, float(index) / 48)
 			var point := Vector2(cos(angle) * (ring.x + offset), sin(angle) * (ring.y + offset * 0.32))
 			points.append(center + point.rotated(-0.23))
-		draw_polyline(points, Color(color, 0.68 - offset * 0.032), 1.6, true)
+		target.draw_polyline(points, Color(color, 0.68 - offset * 0.032), 1.6, true)
 
 
 func _draw_cover() -> void:

@@ -217,6 +217,7 @@ func _ready() -> void:
 	_register_web()
 	_read_unlocked()
 	if mobile_web:
+		art.enable_mobile_rendering()
 		hints.text = "Tocá los lados para moverte · Disparo automático"
 	footer.text = _build_text()
 	footer.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
