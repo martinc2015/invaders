@@ -40,6 +40,10 @@ func _run() -> void:
 	game.set_physics_process(false)
 	var level: Level = game.level
 	_check(game.levels_menu.visible, "Niveles aparece en la portada")
+	_check(is_equal_approx(game.levels_menu.position.x, game.play.position.x)
+		and game.levels_menu.size.x == game.play.size.x and game.levels_menu.position.y > game.play.get_rect().end.y
+		and game.hints.position.y > game.levels_menu.get_rect().end.y and game.footer.position.y > game.hints.get_rect().end.y,
+		"Niveles queda centrado bajo Jugar, separado de controles y pie")
 	game.levels_menu.pressed.emit()
 	_check(game.view == game.View.LEVELS and not game.level_buttons[0].disabled and game.level_buttons[1].disabled
 		and game.level_buttons[2].disabled and game.level_buttons[3].disabled, "solo el nivel 1 está habilitado al inicio")
@@ -122,6 +126,11 @@ func _run() -> void:
 	await _key(KEY_P, false)
 	_check(game.view == game.View.PAUSED and game.next.visible, "P abre la pausa")
 	_check(game.audio.music.stream_paused, "la música se pausa con el juego")
+	_check(not game.result_detail.visible and game.result_title.text == "En pausa",
+		"la pantalla de pausa no muestra el texto secundario")
+	_check(game.pause_return.visible and game.pause_return.text == "Volver al menú"
+		and game.pause_return.position.y > game.next.get_rect().end.y,
+		"Volver al menú aparece debajo de Continuar")
 	game.next.pressed.emit()
 	_check(game.audio.music.playing and not game.audio.music.stream_paused, "continuar reanuda la música")
 	_check(game.view == game.View.LIVE and level.lives == 3, "continuar conserva el estado")
@@ -322,7 +331,15 @@ func _run() -> void:
 	_check(game.view == game.View.LIVE and level.stage == 3 and level.score == 0 and level.lives == 3,
 		"elegir nivel 3 inicia una partida nueva sin restaurar el puntaje ni las reservas viejas")
 	_check(game.highest_unlocked == 4, "jugar un nivel anterior no vuelve a bloquear el cuarto")
-	game._show(game.View.COVER)
+	await _key(KEY_ESCAPE, true)
+	await _key(KEY_ESCAPE, false)
+	await _key(KEY_DOWN, true)
+	await _key(KEY_DOWN, false)
+	_check(game.get_viewport().gui_get_focus_owner() == game.pause_return, "las flechas enfocan Volver al menú")
+	await _key(KEY_ENTER, true)
+	await _key(KEY_ENTER, false)
+	_check(game.view == game.View.COVER and game.highest_unlocked == 4 and not game.pause_return.visible,
+		"Volver al menú desde pausa conserva los niveles desbloqueados")
 	game.play.grab_focus()
 	await _key(KEY_ENTER, true)
 	await _key(KEY_ENTER, false)

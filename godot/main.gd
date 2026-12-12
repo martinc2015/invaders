@@ -105,6 +105,7 @@ var level_buttons: Array[Button] = []
 var levels_back: Button
 var mute: Button
 var pause: Button
+var pause_return: Button
 var left: Button
 var right: Button
 var fire: Button
@@ -190,6 +191,8 @@ func _ready() -> void:
 	result_detail = _label("", 26, MUTED)
 	next = _button("Continuar", 28, true)
 	next.pressed.connect(_continue_or_restart)
+	pause_return = _button("Volver al menú", 28)
+	pause_return.pressed.connect(_return_from_pause)
 	for stage in range(1, Level.LAST_STAGE + 1):
 		var stage_button := _button("", 26)
 		stage_button.add_theme_color_override("font_disabled_color", Color("#959cc2"))
@@ -298,12 +301,20 @@ func _layout() -> void:
 	var y := size.y
 	_place(title, Rect2(center - width * 0.5, y * 0.075, width, minf(132, y * 0.19)))
 	_place(subtitle, Rect2(center - width * 0.5, y * 0.25, width, 48))
-	_place(play, Rect2(center - 314, y * 0.715, 300, 80))
-	_place(levels_menu, Rect2(center + 14, y * 0.715, 300, 80))
-	_place(hints, Rect2(center - width * 0.5, maxf(y * 0.85, play.position.y + 85), width, 48))
-	_place(footer, Rect2(17, y - 42, size.x - 34, 34))
+	var compact := size.x / maxf(y, 1.0) > 1.6
+	var play_height := 66.0 if compact else 74.0
+	var levels_height := 54.0 if compact else 62.0
+	var menu_height := play_height + 12.0 + levels_height
+	var hint_height := 42.0
+	var footer_y := y - (28.0 if compact else 42.0)
+	var last_hint_y := footer_y - hint_height - 9.0
+	var menu_y := minf(y * 0.70, last_hint_y - menu_height - 10.0)
+	_place(play, Rect2(center - 150.0, menu_y, 300.0, play_height))
+	_place(levels_menu, Rect2(center - 150.0, menu_y + play_height + 12.0, 300.0, levels_height))
+	var hint_y := clampf(y * 0.85, menu_y + menu_height + 10.0, last_hint_y)
+	_place(hints, Rect2(center - width * 0.5, hint_y, width, hint_height))
+	_place(footer, Rect2(17, footer_y, size.x - 34, 26 if compact else 34))
 
-	var compact := size.x / maxf(size.y, 1.0) > 1.6
 	var reserve_y := 146.0 if compact else 186.0
 	var scale := minf((size.x - 18) / Level.FIELD.x, (y - reserve_y) / Level.FIELD.y)
 	var field_size := Level.FIELD * scale
@@ -341,14 +352,14 @@ func _layout() -> void:
 		_place(left, Rect2(x, touch_y, 157, 110))
 		_place(right, Rect2(x + 177, touch_y, 157, 110))
 		_place(fire, Rect2(art.field_offset.x + field_size.x - 235, touch_y, 235, 110))
-	if compact:
-		_place(footer, Rect2(17, y - 28, size.x - 34, 26))
-
 	var middle := top + field_size.y * 0.5
 	_place(panel, Rect2(center - 335, middle - 124, 670, 248))
 	_place(result_title, Rect2(center - 330, middle - 102, 660, 76))
 	_place(result_detail, Rect2(center - 324, middle - 20, 648, 48))
 	_place(next, Rect2(center - 150, middle + 48, 300, 61))
+	if view == View.PAUSED:
+		_place(next, Rect2(center - 150, middle - 20, 300, 56))
+		_place(pause_return, Rect2(center - 150, middle + 48, 300, 56))
 	_place(finale_frame, panel.get_rect())
 	_place(credits_background, Rect2(Vector2.ZERO, size))
 	if view == View.CREDITS:
@@ -382,6 +393,7 @@ func _show(next_view: View) -> void:
 	hud.visible = not (cover or selector)
 	mobile_hint.visible = view == View.LIVE and mobile_web
 	pause.visible = view == View.LIVE
+	pause_return.visible = view == View.PAUSED
 	left.visible = view == View.LIVE and not mobile_web
 	right.visible = view == View.LIVE and not mobile_web
 	fire.visible = view == View.LIVE and not mobile_web
@@ -390,7 +402,7 @@ func _show(next_view: View) -> void:
 	credits_background.visible = credits
 	mute.visible = not credits
 	result_title.visible = overlay or finale or selector
-	result_detail.visible = overlay or finale or selector
+	result_detail.visible = (overlay and view != View.PAUSED) or finale or selector
 	for stage_button in level_buttons:
 		stage_button.visible = selector
 	levels_back.visible = selector
@@ -491,9 +503,17 @@ func _toggle_pause() -> void:
 		_show(View.LIVE)
 	elif view == View.LIVE:
 		result_title.text = "En pausa"
-		result_detail.text = "Pausaste la defensa."
+		result_detail.text = ""
 		next.text = "Continuar"
 		_show(View.PAUSED)
+
+
+func _return_from_pause() -> void:
+	if view != View.PAUSED:
+		return
+	_show(View.COVER)
+	if web == null:
+		play.grab_focus()
 
 
 func _continue_or_restart() -> void:
@@ -645,6 +665,19 @@ func _input(event: InputEvent) -> void:
 			return
 		get_viewport().set_input_as_handled()
 		return
+	if view == View.PAUSED and event.pressed and not event.echo:
+		if key == KEY_UP or key == KEY_DOWN:
+			var focus := get_viewport().gui_get_focus_owner()
+			(next if focus == pause_return else pause_return).grab_focus()
+			get_viewport().set_input_as_handled()
+			return
+		if key == KEY_ENTER or key == KEY_KP_ENTER:
+			if get_viewport().gui_get_focus_owner() == pause_return:
+				_return_from_pause()
+			else:
+				_continue_or_restart()
+			get_viewport().set_input_as_handled()
+			return
 	if (key == KEY_P or key == KEY_ESCAPE) and event.pressed and not event.echo and (view == View.LIVE or view == View.PAUSED):
 		_toggle_pause()
 		get_viewport().set_input_as_handled()
