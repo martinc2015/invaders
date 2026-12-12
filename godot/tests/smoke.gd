@@ -448,8 +448,14 @@ func _check_respawn(game: Control) -> void:
 	_check(level.ship.position.x < Level.SHIP_START.x and not level.lasers.is_empty(), "la nave recupera movimiento y disparo")
 
 func _check_mobile(game: Control) -> void:
+	var desktop_music: float = game.audio.music.volume_db
+	var effect_levels := Vector3(game.audio.laser.volume_db, game.audio.blast.volume_db, game.audio.coin.volume_db)
 	game.mobile_web = true
 	game._start()
+	_check(is_equal_approx(desktop_music, -10.0) and is_equal_approx(game.audio.music.volume_db, -6.0),
+		"la música gana 4 dB solo en celular")
+	_check(Vector3(game.audio.laser.volume_db, game.audio.blast.volume_db, game.audio.coin.volume_db) == effect_levels,
+		"los efectos mantienen el mismo volumen en celular")
 	var dt := 1.0 / 60.0
 	game._physics_process(dt)
 	_check(not game.level.lasers.is_empty() and not game.left.visible and not game.right.visible and not game.fire.visible,

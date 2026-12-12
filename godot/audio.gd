@@ -5,6 +5,8 @@ var laser: AudioStreamPlayer
 var blast: AudioStreamPlayer
 var coin: AudioStreamPlayer
 var music: AudioStreamPlayer
+const MUSIC_DB := -10.0
+const MOBILE_MUSIC_DB := -6.0
 const GAME_THEME = preload("res://stage-one.ogg")
 
 
@@ -12,11 +14,12 @@ func _ready() -> void:
 	laser = _player(_sample(false), -8.0)
 	blast = _player(_sample(true), -5.0)
 	coin = _player(_coin_sample(), -10.0)
-	music = _player(GAME_THEME, -10.0)
+	music = _player(GAME_THEME, MUSIC_DB)
 	music.max_polyphony = 1
 
 
-func sync_music(active: bool, paused: bool) -> void:
+func sync_music(active: bool, paused: bool, mobile: bool) -> void:
+	music.volume_db = MOBILE_MUSIC_DB if mobile else MUSIC_DB
 	if not sound_on or not (active or paused):
 		music.stop()
 		music.stream_paused = false

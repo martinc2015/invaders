@@ -484,7 +484,8 @@ func _update_hud() -> void:
 
 
 func _sync_music() -> void:
-	audio.sync_music(view in [View.COVER, View.LIVE, View.STAGE_CLEAR, View.RESULT, View.CREDITS, View.LEVELS], view == View.PAUSED)
+	audio.sync_music(view in [View.COVER, View.LIVE, View.STAGE_CLEAR, View.RESULT, View.CREDITS, View.LEVELS],
+		view == View.PAUSED, mobile_web)
 
 
 func _toggle_audio() -> void:
