@@ -67,8 +67,12 @@ func _ready() -> void:
 	mute.pressed.connect(_toggle_audio)
 	pause = _button("Pausa", 23)
 	pause.pressed.connect(_toggle_pause)
-	left = _button("IZQ.", 29)
-	right = _button("DER.", 29)
+	left = _button("←", 41)
+	right = _button("→", 41)
+	left.tooltip_text = "Mover a la izquierda"
+	right.tooltip_text = "Mover a la derecha"
+	left.accessibility_description = "Mover a la izquierda"
+	right.accessibility_description = "Mover a la derecha"
 	fire = _button("DISPARAR", 28, true)
 	touch_buttons = { "left": left, "right": right, "fire": fire }
 	for action in touch_buttons:
@@ -153,26 +157,42 @@ func _layout() -> void:
 	_place(hints, Rect2(center - width * 0.5, maxf(y * 0.85, play.position.y + 85), width, 48))
 	_place(footer, Rect2(17, y - 42, size.x - 34, 34))
 
-	var scale := minf((size.x - 42) / Level.FIELD.x, (y - 186) / Level.FIELD.y)
+	var compact := size.x / maxf(size.y, 1.0) > 1.6
+	var reserve_y := 146.0 if compact else 186.0
+	var scale := minf((size.x - 18) / Level.FIELD.x, (y - reserve_y) / Level.FIELD.y)
 	var field_size := Level.FIELD * scale
-	var top := maxf(78, (y - field_size.y - 37) * 0.5)
+	var top := maxf(56, (y - field_size.y - 42) * 0.5) if compact else maxf(78, (y - field_size.y - 37) * 0.5)
 	var x := center - field_size.x * 0.5
 	art.field_offset = Vector2(x, top)
 	art.field_scale = scale
-	var bar := top - 62 if view != View.COVER else maxf(14, y * 0.025)
-	_place(hud, Rect2(x, bar, field_size.x - 185, 54))
-	_place(mute, Rect2((size.x - 156) if view == View.COVER else (art.field_offset.x + field_size.x - 148), bar, 132, 49))
-	_place(pause, Rect2(art.field_offset.x + field_size.x - 265, bar, 105, 49))
+	var compact_bar := 45.0 if compact else 62.0
+	var bar := top - compact_bar if view != View.COVER else maxf(14, y * 0.025)
+	var hud_height := 42.0 if compact else 54.0
+	var button_height := 38.0 if compact else 49.0
+	var button_width := 111.0 if compact else 132.0
+	_place(hud, Rect2(x, bar, field_size.x - (150 if compact else 185), hud_height))
+	_place(mute, Rect2((size.x - 156) if view == View.COVER else (art.field_offset.x + field_size.x - button_width - 14), bar, button_width, button_height))
+	_place(pause, Rect2(art.field_offset.x + field_size.x - (button_width + 116), bar, 88 if compact else 105, button_height))
 
-	var touch_y := minf(y - 96, top + field_size.y + 13)
-	_place(left, Rect2(x, touch_y, 130, 53))
-	_place(right, Rect2(x + 145, touch_y, 130, 53))
-	_place(fire, Rect2(art.field_offset.x + field_size.x - 193, touch_y, 193, 53))
-	if y > size.x * 1.12:
+	var touch_height := 43.0 if compact else 53.0
+	var touch_margin := 72.0 if compact else 96.0
+	var touch_gap := 9.0 if compact else 13.0
+	var touch_y := minf(y - touch_margin, top + field_size.y + touch_gap)
+	var move_width := 108.0 if compact else 130.0
+	var move_spacing := 120.0 if compact else 145.0
+	var fire_width := 158.0 if compact else 193.0
+	left.add_theme_font_size_override("font_size", 31 if compact else 41)
+	right.add_theme_font_size_override("font_size", 31 if compact else 41)
+	_place(left, Rect2(x, touch_y, move_width, touch_height))
+	_place(right, Rect2(x + move_spacing, touch_y, move_width, touch_height))
+	_place(fire, Rect2(art.field_offset.x + field_size.x - fire_width, touch_y, fire_width, touch_height))
+	if not compact and y > size.x * 1.12:
 		touch_y = minf(y - 176, top + field_size.y + 26)
 		_place(left, Rect2(x, touch_y, 157, 110))
 		_place(right, Rect2(x + 177, touch_y, 157, 110))
 		_place(fire, Rect2(art.field_offset.x + field_size.x - 235, touch_y, 235, 110))
+	if compact:
+		_place(footer, Rect2(17, y - 28, size.x - 34, 26))
 
 	var middle := top + field_size.y * 0.5
 	_place(panel, Rect2(center - 335, middle - 124, 670, 248))

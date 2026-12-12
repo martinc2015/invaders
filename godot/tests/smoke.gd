@@ -41,6 +41,8 @@ func _run() -> void:
 	var level: Level = game.level
 	_check(game.view == game.View.COVER and game.play.visible and game.art.opening, "escena real abre en la portada")
 	_check(ProjectSettings.get_setting("display/window/size/mode") == Window.MODE_WINDOWED, "la configuración compartida deja fullscreen web al shell")
+	_check(game.left.text == "←" and game.right.text == "→", "controles laterales con flechas visibles")
+	_check(game.left.tooltip_text == "Mover a la izquierda" and game.right.tooltip_text == "Mover a la derecha", "descripción accesible de los controles laterales")
 	await _key(KEY_ENTER, true)
 	await _key(KEY_ENTER, false)
 	_check(game.view == game.View.LIVE and not game.play.visible, "Enter va directo de portada a nivel")
@@ -78,6 +80,9 @@ func _run() -> void:
 	_check(not game.audio.sound_on and game.mute.text == "Sonido: no", "mute de los dos efectos")
 	game.mute.pressed.emit()
 	_check(game.audio.sound_on and game.audio.laser.stream.data != game.audio.blast.stream.data, "PCM de disparo y explosión distintos")
+	var shot_pcm: PackedByteArray = game.audio.laser.stream.data
+	var red_fx := Color("#ff3547")
+	_check(shot_pcm.size() > 2000 and game.art.MINT != red_fx, "muestra láser diferenciada y arte de proyectil rojo")
 
 	level.reset()
 	level.bomb_delay = 99

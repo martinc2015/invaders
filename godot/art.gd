@@ -195,7 +195,7 @@ func _draw_arena() -> void:
 		draw_rect(Rect2(tile.position + Vector2(2, 2), Vector2(tile.size.x - 4, 3)), Color("#85dfdd"))
 		draw_line(tile.position + Vector2(2, 6), tile.end - Vector2(2, 2), Color("#67c7c8"), 1)
 	for shot in level.lasers:
-		_draw_laser(shot, MINT)
+		_draw_player_laser(shot)
 	for shot in level.bombs:
 		_draw_laser(shot, CORAL)
 	if level.immunity <= 0.0 or fmod(level.immunity * 13, 2) < 1:
@@ -204,6 +204,13 @@ func _draw_arena() -> void:
 		draw_texture_rect(ship_texture, level.ship, false)
 	for burst in level.bursts:
 		_draw_burst(burst)
+
+
+func _draw_player_laser(shot: Rect2) -> void:
+	draw_rect(shot.grow(5), Color("#ff202c", 0.17))
+	draw_rect(shot.grow(2), Color("#ff243b", 0.52))
+	draw_rect(shot, Color("#ff3547"))
+	draw_rect(Rect2(shot.position + Vector2(1.5, 1), Vector2(maxf(1, shot.size.x - 3), maxf(1, shot.size.y - 2))), Color("#fff4dc"))
 
 
 func _draw_laser(shot: Rect2, tint: Color) -> void:

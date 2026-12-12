@@ -41,14 +41,15 @@ func _sample(explosion: bool) -> AudioStreamWAV:
 	var softened_noise := 0.0
 	for frame in range(count):
 		var progress := float(frame) / count
-		var frequency := lerpf(170, 47, progress) if explosion else lerpf(810, 340, progress)
+		var frequency := lerpf(170, 47, progress) if explosion else lerpf(1320, 290, progress)
 		phase += frequency / RATE
 		var tone := sin(phase * TAU)
 		if explosion:
 			softened_noise = lerpf(softened_noise, rng.randf_range(-1, 1), 0.43)
 			tone = tone * 0.36 + softened_noise * 0.64
 		else:
-			tone = tone * 0.84 + sin(phase * TAU * 2) * 0.16
+			var bite := sin(phase * TAU * 2.04 + progress * 2.6)
+			tone = tone * 0.64 + bite * 0.36
 		var attack := minf(1.0, float(frame) / 40.0)
 		var envelope := attack * pow(1.0 - progress, 2.5) * 0.65
 		pcm.encode_s16(frame * 2, int(tone * envelope * 32767.0))

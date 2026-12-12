@@ -8,7 +8,7 @@ La flota avanza de lado a lado, baja al rebotar y contraataca. Cada impacto romp
 
 | Acción | Teclado | Pantalla táctil |
 | --- | --- | --- |
-| Mover la nave | Flechas o A / D | Mantené **IZQ.** o **DER.** |
+| Mover la nave | Flechas o A / D | Mantené **←** o **→** |
 | Disparar | Espacio | Mantené **DISPARAR** |
 | Pausar | P | Tocá **Pausa** |
 | Silenciar los efectos | **Sonido** | Tocá **Sonido** |
