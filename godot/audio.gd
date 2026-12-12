@@ -6,7 +6,7 @@ var blast: AudioStreamPlayer
 var coin: AudioStreamPlayer
 var music: AudioStreamPlayer
 const MUSIC_DB := -10.0
-const MOBILE_MUSIC_DB := -2.478175 # 20% more amplitude than the previous -4.0618 dB.
+const MOBILE_MUSIC_DB := -0.1993080 # 30% more amplitude than the previous -2.478175 dB.
 const GAME_THEME = preload("res://stage-one.ogg")
 
 
