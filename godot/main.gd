@@ -64,7 +64,7 @@ func _ready() -> void:
 	title.add_theme_constant_override("shadow_offset_x", 3)
 	title.add_theme_constant_override("shadow_offset_y", 5)
 	subtitle = _label("Derribá la flota. Defendé la órbita.", 30, MINT)
-	hints = _label("Flechas o A/D  ·  ESPACIO para disparar  ·  P para pausar", 25, MUTED)
+	hints = _label("Flechas o A/D  ·  Disparo: Espacio, Enter, 0 o . del numérico  ·  P: pausa", 25, MUTED)
 	footer = _label("Versión local", 18, MUTED)
 	hud = HBoxContainer.new()
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -93,12 +93,8 @@ func _ready() -> void:
 	mute.pressed.connect(_toggle_audio)
 	pause = _button("Pausa", 23)
 	pause.pressed.connect(_toggle_pause)
-	left = _button("←", 41)
-	right = _button("→", 41)
-	left.tooltip_text = "Mover a la izquierda"
-	right.tooltip_text = "Mover a la derecha"
-	left.accessibility_description = "Mover a la izquierda"
-	right.accessibility_description = "Mover a la derecha"
+	left = _move_button(true, "Mover a la izquierda")
+	right = _move_button(false, "Mover a la derecha")
 	fire = _button("DISPARAR", 28, true)
 	touch_buttons = { "left": left, "right": right, "fire": fire }
 	for action in touch_buttons:
@@ -167,6 +163,23 @@ func _button(text_value: String, font_size: int, accent := false) -> Button:
 	return item
 
 
+func _move_button(to_left: bool, description: String) -> Button:
+	var item := _button("", 1)
+	# Draw the arrow rather than relying on a glyph in the web font.
+	var mirror := ' transform="translate(32 0) scale(-1 1)"' if not to_left else ""
+	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><path%s fill="#ffffff" d="M4 16 L16 4 V12 H28 V20 H16 V28 Z"/></svg>' % mirror
+	var image := Image.new()
+	image.load_svg_from_string(svg)
+	item.icon = ImageTexture.create_from_image(image)
+	item.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	item.add_theme_color_override("icon_normal_color", WHITE)
+	item.add_theme_color_override("icon_hover_color", WHITE)
+	item.add_theme_color_override("icon_pressed_color", Color("#19233a"))
+	item.tooltip_text = description
+	item.accessibility_description = description
+	return item
+
+
 func _place(item: Control, box: Rect2) -> void:
 	item.position = box.position
 	item.size = box.size
@@ -210,8 +223,8 @@ func _layout() -> void:
 	var move_width := 108.0 if compact else 130.0
 	var move_spacing := 120.0 if compact else 145.0
 	var fire_width := 158.0 if compact else 193.0
-	left.add_theme_font_size_override("font_size", 31 if compact else 41)
-	right.add_theme_font_size_override("font_size", 31 if compact else 41)
+	left.add_theme_constant_override("icon_max_width", 26 if compact else 31)
+	right.add_theme_constant_override("icon_max_width", 26 if compact else 31)
 	_place(left, Rect2(x, touch_y, move_width, touch_height))
 	_place(right, Rect2(x + move_spacing, touch_y, move_width, touch_height))
 	_place(fire, Rect2(art.field_offset.x + field_size.x - fire_width, touch_y, fire_width, touch_height))
@@ -233,6 +246,7 @@ func _layout() -> void:
 
 func _show(next_view: View) -> void:
 	view = next_view
+	audio.sync_music(view == View.LIVE, view == View.PAUSED)
 	_clear_input()
 	var cover := view == View.COVER
 	var overlay := view == View.PAUSED or view == View.RESULT
@@ -277,6 +291,7 @@ func _toggle_audio() -> void:
 	if not audio.sound_on:
 		audio.laser.stop()
 		audio.blast.stop()
+	audio.sync_music(view == View.LIVE, view == View.PAUSED)
 	if view == View.LIVE:
 		mute.release_focus()
 
@@ -376,20 +391,24 @@ func _input(event: InputEvent) -> void:
 		_toggle_pause()
 		get_viewport().set_input_as_handled()
 		return
-	if view == View.COVER and key == KEY_ENTER and event.pressed and not event.echo:
+	if view == View.COVER and (key == KEY_ENTER or key == KEY_KP_ENTER) and event.pressed and not event.echo:
 		if web != null and web.invadersStartFromInput != null:
 			web.invadersStartFromInput()
 		else:
 			_start()
 		get_viewport().set_input_as_handled()
 		return
-	if view == View.RESULT and key == KEY_ENTER and event.pressed and not event.echo:
+	if view == View.RESULT and (key == KEY_ENTER or key == KEY_KP_ENTER) and event.pressed and not event.echo:
 		_continue_or_restart()
 		get_viewport().set_input_as_handled()
 		return
 	if view != View.LIVE or level.phase != Level.Phase.PLAYING:
 		return
-	var action: String = {KEY_LEFT: "left", KEY_A: "left", KEY_RIGHT: "right", KEY_D: "right", KEY_SPACE: "fire"}.get(key, "")
+	var action: String = {
+		KEY_LEFT: "left", KEY_A: "left", KEY_RIGHT: "right", KEY_D: "right",
+		KEY_SPACE: "fire", KEY_ENTER: "fire", KEY_KP_ENTER: "fire",
+		KEY_KP_0: "fire", KEY_KP_PERIOD: "fire",
+	}.get(key, "")
 	if action.is_empty():
 		return
 	if event.pressed:

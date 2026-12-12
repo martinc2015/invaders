@@ -41,16 +41,36 @@ func _run() -> void:
 	var level: Level = game.level
 	_check(game.view == game.View.COVER and game.play.visible and game.art.opening, "escena real abre en la portada")
 	_check(ProjectSettings.get_setting("display/window/size/mode") == Window.MODE_WINDOWED, "la configuración compartida deja fullscreen web al shell")
-	_check(game.left.text == "←" and game.right.text == "→", "controles laterales con flechas visibles")
+	var left_image: Image = game.left.icon.get_image()
+	var right_image: Image = game.right.icon.get_image()
+	_check(game.left.text.is_empty() and game.right.text.is_empty() and
+		left_image.get_pixel(13, 10).a > 0.9 and left_image.get_pixel(18, 10).a < 0.1 and
+		right_image.get_pixel(13, 10).a < 0.1 and right_image.get_pixel(18, 10).a > 0.9,
+		"flechas hacia cada lado dibujadas sin depender de la fuente")
 	_check(game.left.tooltip_text == "Mover a la izquierda" and game.right.tooltip_text == "Mover a la derecha", "descripción accesible de los controles laterales")
+	var theme: AudioStreamWAV = game.audio.music.stream
+	_check(not game.audio.music.playing and theme.loop_mode == AudioStreamWAV.LOOP_FORWARD
+		and theme.loop_end == theme.data.size() / 2 and theme.get_length() > 16.0,
+		"la música original tiene un loop completo y espera a JUGAR")
 	await _key(KEY_ENTER, true)
 	await _key(KEY_ENTER, false)
 	_check(game.view == game.View.LIVE and not game.play.visible, "Enter va directo de portada a nivel")
+	_check(game.audio.music.playing and not game.audio.music.stream_paused, "la música empieza al jugar")
 	_check(level.lives == 3 and level.fleet.size() == 28 and level.shields.size() == 38, "nivel único, tres reservas, 28 naves y dos escudos")
 	_check(_shown_reserves(game) == 3 and game.life_icons.all(func(icon): return icon.texture == game.art.ship_texture),
 		"se ven tres íconos pequeños de la nave del jugador")
 	game._physics_process(1.0 / 60.0)
 	_check(level.lasers.is_empty(), "en escritorio el disparo sigue siendo manual")
+
+	for fire_key: Key in [KEY_ENTER, KEY_KP_ENTER, KEY_KP_0, KEY_KP_PERIOD]:
+		level.laser_delay = 0.0
+		level.lasers.clear()
+		await _key(fire_key, true)
+		_check(level.lasers.size() == 1 and game._held("fire"), "%s dispara y se puede mantener" % OS.get_keycode_string(fire_key))
+		await _key(fire_key, false)
+		_check(not game._held("fire"), "soltar %s deja de disparar" % OS.get_keycode_string(fire_key))
+	level.laser_delay = 0.0
+	level.lasers.clear()
 
 	await _key(KEY_RIGHT, true)
 	await _key(KEY_SPACE, true)
@@ -79,12 +99,16 @@ func _run() -> void:
 	await _key(KEY_P, true)
 	await _key(KEY_P, false)
 	_check(game.view == game.View.PAUSED and game.next.visible, "P abre la pausa")
+	_check(game.audio.music.stream_paused, "la música se pausa con el juego")
 	game.next.pressed.emit()
+	_check(game.audio.music.playing and not game.audio.music.stream_paused, "continuar reanuda la música")
 	_check(game.view == game.View.LIVE and level.lives == 3, "continuar conserva el estado")
 	game.mute.pressed.emit()
-	_check(not game.audio.sound_on and game.mute.text == "Sonido: no", "mute de los dos efectos")
+	_check(not game.audio.sound_on and game.mute.text == "Sonido: no", "el botón desactiva el sonido")
+	_check(not game.audio.music.playing, "silenciar detiene la música")
 	game.mute.pressed.emit()
 	_check(game.audio.sound_on and game.audio.laser.stream.data != game.audio.blast.stream.data, "PCM de disparo y explosión distintos")
+	_check(game.audio.music.playing, "activar sonido vuelve a reproducir la música")
 	var shot_pcm: PackedByteArray = game.audio.laser.stream.data
 	var red_fx := Color("#ff3547")
 	_check(shot_pcm.size() > 2000 and game.art.MINT != red_fx, "muestra láser diferenciada y arte de proyectil rojo")
@@ -126,6 +150,7 @@ func _run() -> void:
 	level.fleet[0].rect.position.y = Level.DEFENSE
 	game._physics_process(1.0 / 60.0)
 	_check(game.view == game.View.RESULT and game.result_title.text == "GAME OVER", "cruzar la defensa muestra Game Over")
+	_check(not game.audio.music.playing, "Game Over detiene la música")
 	game.next.pressed.emit()
 	_check(game.view == game.View.COVER and game.play.visible and not game.hud.visible, "el botón de Game Over vuelve al menú principal")
 	game.play.pressed.emit()
