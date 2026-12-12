@@ -327,33 +327,30 @@ func _run() -> void:
 	level.fire()
 	_advance(level, 52)
 	game._physics_process(1.0 / 60.0)
-	_check(game.view == game.View.FINALE and game.result_title.text == "¡FELICITACIONES!" and level.stage == 4
-		and game.finale_frame.visible and not game.next.visible, "se conserva el cartel arcade de felicitaciones")
-	_check(game.result_detail.text == ("Completaste los 4 niveles\nPuntuación final: %06d" % level.score),
-		"la puntuación final queda en una línea separada")
-	game._physics_process(3.0)
-	_check(game.view == game.View.CREDITS and game.credits_background.visible and game.credits_background.color == Color.BLACK
-		and game.credits_intro_title.visible and not game.credit_lines[0].visible,
-		"el cartel da paso al nuevo relato sobre fondo negro")
-	_check(game.credits_intro_title.text == "LA BATALLA HA TERMINADO" and game.credits_intro_detail.text ==
-		"La galaxia está a salvo... por ahora.\n\nMiles de invasores fueron derrotados y, contra todo pronóstico, sobreviviste.",
-		"el relato conserva el título y los dos párrafos exactos")
-	game._physics_process(7.0)
-	_check(not game.credits_intro_title.visible and game.credit_lines[0].visible and game.credit_lines.size() == 3
-		and game.credit_lines[0].text == "AGRADECIMIENTOS ESPECIALES" and game.credit_lines[1].text == "DOT"
-		and game.credit_lines[2].text == "Que la fuerza y los FPS te acompañen." and not game.next.visible,
-		"después del relato llegan los agradecimientos y la frase de los FPS")
-	var old_y: float = game.credit_lines[1].position.y
+	_check(game.view == game.View.CREDITS and level.stage == 4 and game.credits_background.visible
+		and game.credits_background.color == Color.BLACK and not game.next.visible,
+		"ganar el nivel 4 abre directamente un único texto sobre negro")
+	_check(game.credit_lines.size() == 9 and game.credit_lines[0].text == "LA BATALLA HA TERMINADO"
+		and game.credit_lines[1].text == "La galaxia está a salvo... por ahora."
+		and game.credit_lines[2].text == "Miles de invasores fueron derrotados y, contra todo pronóstico, sobreviviste.",
+		"el principio del texto conserva el relato en su orden")
+	_check(game.credit_lines[3].text == "Completaste los 4 niveles"
+		and game.credit_lines[4].text == ("Puntuación final: %06d" % level.score)
+		and game.credit_lines[5].text == "AGRADECIMIENTOS ESPECIALES" and game.credit_lines[6].text == "DOT"
+		and game.credit_lines[7].text == "Que la fuerza y los FPS te acompañen."
+		and game.credit_lines[8].text.contains("no sos tan manco y ganaste!"),
+		"puntaje, agradecimientos y despedida forman parte del mismo texto")
+	var old_y: float = game.credit_lines[0].position.y
 	game._physics_process(2.0)
-	_check(game.credit_lines[1].position.y < old_y and game.audio.music.stream == theme and game.audio.music.playing,
-		"el texto asciende y la música sigue durante los créditos")
+	_check(game.credit_lines[0].position.y < old_y and game.audio.music.stream == theme and game.audio.music.playing,
+		"el título también asciende y la música sigue durante los créditos")
 	await _key(KEY_ENTER, true)
 	await _key(KEY_ENTER, false)
 	_check(game.view == game.View.CREDITS and not game.next.visible, "Enter no vuelve al menú antes de que pasen los créditos")
-	game._physics_process(6.0)
-	_check(game.next.visible and game.next.text == "OK" and not game.credit_lines[1].visible, "los créditos terminan y aparece OK")
-	_check(game.credits_outro.visible and game.credits_outro.text.contains("no sos tan manco y ganaste!"),
-		"el mensaje final aparece junto al OK")
+	game._physics_process(15.0)
+	_check(game.credit_lines[8].visible and not game.next.visible, "la despedida sube antes de mostrar OK")
+	game._physics_process(3.0)
+	_check(game.next.visible and game.next.text == "OK" and not game.credit_lines[8].visible, "los créditos terminan y aparece OK")
 	game.next.pressed.emit()
 	_check(game.view == game.View.COVER and game.play.visible and not game.credits_background.visible,
 		"OK vuelve al menú principal sin empezar otra partida")

@@ -10,10 +10,8 @@ const GOLD := Color("#ffdb95")
 const MOBILE_TAP_TIME := 0.10
 const MOBILE_LASER_INTERVAL := 0.30
 const STAGE_CLEAR_TIME := 2.8
-const FINALE_TIME := 2.8
-const CREDITS_PROLOGUE_TIME := 6.2
-const CREDITS_CRAWL_TIME := 7.2
-const CREDITS_TIME := CREDITS_PROLOGUE_TIME + CREDITS_CRAWL_TIME
+const CREDITS_TIME := 19.0
+const CREDIT_STOPS := [0.0, 100.0, 208.0, 344.0, 395.0, 520.0, 605.0, 720.0, 846.0]
 
 class ScoreDisplay:
 	extends Control
@@ -54,28 +52,7 @@ class ScoreDisplay:
 					draw_circle(at, pitch * 0.37, Color("#ffc45a") if lit else Color("#47291b"), true, -1.0, true)
 
 
-class ArcadeFrame:
-	extends Control
-
-	func _ready() -> void:
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		resized.connect(queue_redraw)
-
-	func _draw() -> void:
-		var box := Rect2(Vector2.ZERO, size)
-		draw_rect(box.grow(8), Color("#33193e"))
-		draw_rect(box.grow(3), Color("#fe8c68"))
-		draw_rect(box, Color("#151229"))
-		for row in range(6, int(size.y), 7):
-			draw_line(Vector2(4, row), Vector2(size.x - 4, row), Color("#f28bb8", 0.10))
-		draw_rect(box.grow(-10), Color("#ffcf6d"), false, 2.0)
-		for x in [29.0, size.x - 29.0]:
-			for y in [29.0, size.y - 29.0]:
-				draw_rect(Rect2(x - 9.0, y - 2.0, 18.0, 4.0), Color("#ffdd8e"))
-				draw_rect(Rect2(x - 2.0, y - 9.0, 4.0, 18.0), Color("#ffdd8e"))
-
-
-enum View { COVER, LIVE, PAUSED, RESULT, STAGE_CLEAR, FINALE, CREDITS, LEVELS }
+enum View { COVER, LIVE, PAUSED, RESULT, STAGE_CLEAR, CREDITS, LEVELS }
 var view := View.COVER
 var stage_clear_delay := 0.0
 var ending_elapsed := 0.0
@@ -117,12 +94,8 @@ var panel: Panel
 var result_title: Label
 var result_detail: Label
 var next: Button
-var finale_frame: ArcadeFrame
 var credits_background: ColorRect
-var credits_intro_title: Label
-var credits_intro_detail: Label
 var credit_lines: Array[Label] = []
-var credits_outro: Label
 var web: JavaScriptObject
 var play_callback: JavaScriptObject
 var levels_callback: JavaScriptObject
@@ -219,28 +192,28 @@ func _ready() -> void:
 	levels_back = _button("Volver", 25)
 	levels_back.pressed.connect(_close_levels)
 
-	finale_frame = ArcadeFrame.new()
-	add_child(finale_frame)
-	move_child(finale_frame, panel.get_index() + 1)
 	credits_background = ColorRect.new()
 	credits_background.color = Color.BLACK
 	credits_background.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	credits_background.clip_contents = true
 	credits_background.z_index = 1
 	add_child(credits_background)
-	credits_intro_title = _label("LA BATALLA HA TERMINADO", 47, GOLD)
-	credits_intro_title.reparent(credits_background, false)
-	credits_intro_detail = _label(
-		"La galaxia está a salvo... por ahora.\n\nMiles de invasores fueron derrotados y, contra todo pronóstico, sobreviviste.",
-		29, GOLD)
-	credits_intro_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	credits_intro_detail.reparent(credits_background, false)
-	for entry in [["AGRADECIMIENTOS ESPECIALES", 32], ["DOT", 56], ["Que la fuerza y los FPS te acompañen.", 32]]:
+	for entry in [
+		["LA BATALLA HA TERMINADO", 49],
+		["La galaxia está a salvo... por ahora.", 34],
+		["Miles de invasores fueron derrotados y, contra todo pronóstico, sobreviviste.", 33],
+		["Completaste los %d niveles" % Level.LAST_STAGE, 30],
+		["", 34],
+		["AGRADECIMIENTOS ESPECIALES", 35],
+		["DOT", 57],
+		["Que la fuerza y los FPS te acompañen.", 34],
+		["¡Felicitaciones,\nno sos tan manco y ganaste!", 39],
+	]:
 		var line := _label(entry[0], entry[1], GOLD)
+		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		line.reparent(credits_background, false)
 		credit_lines.append(line)
-	credits_outro = _label("¡Felicitaciones,\nno sos tan manco y ganaste!", 37, GOLD)
-	credits_outro.reparent(credits_background, false)
+
 
 	_register_web()
 	_read_unlocked()
@@ -354,7 +327,12 @@ func _layout() -> void:
 	var mute_width := 132.0 if compact else 152.0
 	var pause_width := 88.0 if compact else 105.0
 	var mute_x := (size.x - mute_width - 24.0) if menu else (x + field_size.x - mute_width - 14.0)
-	_place(hud, Rect2(x, bar, field_size.x - (150 if compact else 185), hud_height))
+	var hud_x := x
+	if web != null and web.invadersFullscreenInset != null:
+		var inset = web.invadersFullscreenInset(view != View.CREDITS)
+		if hud.visible and bar < size.y * float(inset.bottom) + 4.0:
+			hud_x = maxf(x, size.x * float(inset.right) + 12.0)
+	_place(hud, Rect2(hud_x, bar, field_size.x - (150 if compact else 185) - (hud_x - x), hud_height))
 	_place(mobile_hint, Rect2(x, top + field_size.y + 5, field_size.x, 26))
 	_place(mute, Rect2(mute_x, bar, mute_width, button_height))
 	_place(pause, Rect2(mute_x - pause_width - 12.0, bar, pause_width, button_height))
@@ -380,13 +358,10 @@ func _layout() -> void:
 	_place(panel, Rect2(center - 335, middle - 124, 670, 248))
 	_place(result_title, Rect2(center - 330, middle - 102, 660, 76))
 	_place(result_detail, Rect2(center - 324, middle - 20, 648, 48))
-	if view == View.FINALE:
-		_place(result_detail, Rect2(center - 300, middle - 24, 600, 93))
 	_place(next, Rect2(center - 150, middle + 48, 300, 61))
 	if view == View.PAUSED:
 		_place(next, Rect2(center - 150, middle - 20, 300, 56))
 		_place(pause_return, Rect2(center - 150, middle + 48, 300, 56))
-	_place(finale_frame, panel.get_rect())
 	_place(credits_background, Rect2(Vector2.ZERO, size))
 	if view == View.CREDITS:
 		_layout_credits()
@@ -411,7 +386,6 @@ func _show(next_view: View) -> void:
 	var cover := view == View.COVER
 	var selector := view == View.LEVELS
 	var overlay := view == View.PAUSED or view == View.RESULT or view == View.STAGE_CLEAR
-	var finale := view == View.FINALE
 	var credits := view == View.CREDITS
 	art.opening = cover or selector
 	title.visible = cover
@@ -419,7 +393,7 @@ func _show(next_view: View) -> void:
 	play.visible = cover
 	levels_menu.visible = cover
 	hints.visible = cover
-	hud.visible = not (cover or selector)
+	hud.visible = not (cover or selector or credits)
 	mobile_hint.visible = view == View.LIVE and mobile_web
 	pause.visible = view == View.LIVE
 	pause_return.visible = view == View.PAUSED
@@ -427,15 +401,13 @@ func _show(next_view: View) -> void:
 	right.visible = view == View.LIVE and not mobile_web
 	fire.visible = view == View.LIVE and not mobile_web
 	panel.visible = overlay or selector
-	finale_frame.visible = finale
 	credits_background.visible = credits
 	mute.visible = not credits
-	result_title.visible = overlay or finale or selector
-	result_detail.visible = (overlay and view != View.PAUSED) or finale or selector
+	result_title.visible = overlay or selector
+	result_detail.visible = (overlay and view != View.PAUSED) or selector
 	for stage_button in level_buttons:
 		stage_button.visible = selector
 	levels_back.visible = selector
-	result_title.add_theme_color_override("font_color", GOLD if finale else WHITE)
 	next.z_index = 2 if credits else 0
 	next.visible = overlay or (credits and credits_done)
 	_update_hud()
@@ -516,7 +488,7 @@ func _update_hud() -> void:
 
 
 func _sync_music() -> void:
-	audio.sync_music(view in [View.COVER, View.LIVE, View.STAGE_CLEAR, View.RESULT, View.FINALE, View.CREDITS, View.LEVELS], view == View.PAUSED)
+	audio.sync_music(view in [View.COVER, View.LIVE, View.STAGE_CLEAR, View.RESULT, View.CREDITS, View.LEVELS], view == View.PAUSED)
 
 
 func _toggle_audio() -> void:
@@ -574,11 +546,7 @@ func _result() -> void:
 		_show(View.STAGE_CLEAR)
 		return
 	if won:
-		result_title.add_theme_font_size_override("font_size", 55)
-		result_title.text = "¡FELICITACIONES!"
-		result_detail.text = "Completaste los %d niveles\nPuntuación final: %06d" % [Level.LAST_STAGE, level.score]
-		ending_elapsed = 0.0
-		_show(View.FINALE)
+		_begin_credits()
 		return
 	result_title.add_theme_font_size_override("font_size", 64)
 	result_title.text = "GAME OVER"
@@ -590,32 +558,26 @@ func _result() -> void:
 func _begin_credits() -> void:
 	ending_elapsed = 0.0
 	credits_done = false
+	credit_lines[4].text = "Puntuación final: %06d" % level.score
 	next.text = "OK"
 	_show(View.CREDITS)
 
 
 func _layout_credits() -> void:
-	var showing_prologue := ending_elapsed < CREDITS_PROLOGUE_TIME
-	var fraction := clampf((ending_elapsed - CREDITS_PROLOGUE_TIME) / CREDITS_CRAWL_TIME, 0.0, 1.0)
-	var opacity := 1.0 - smoothstep(0.78, 1.0, fraction)
+	var progress := clampf(ending_elapsed / CREDITS_TIME, 0.0, 1.0)
+	var offset := progress * (size.y * 0.80 + CREDIT_STOPS[-1])
 	var center := size.x * 0.5
-	var middle := size.y * 0.5
-	credits_intro_title.visible = showing_prologue
-	credits_intro_detail.visible = showing_prologue
-	_place(credits_intro_title, Rect2(center - 420.0, middle - 132.0, 840.0, 76.0))
-	_place(credits_intro_detail, Rect2(center - 378.0, middle - 46.0, 756.0, 164.0))
 	for i in range(credit_lines.size()):
 		var line := credit_lines[i]
-		var height := 0.72 + i * 0.15 - fraction * 0.66
-		line.visible = not credits_done and not showing_prologue
-		line.modulate.a = opacity
-		_place(line, Rect2(center - 390.0, size.y * height - 35.0, 780.0, 70.0))
+		var y: float = size.y * 0.89 + CREDIT_STOPS[i] - offset
+		var depth := clampf(y / size.y, 0.0, 1.0)
+		var scale_factor := lerpf(0.53, 1.07, depth)
+		line.visible = not credits_done and y > -72.0 and y < size.y + 72.0
+		line.modulate.a = smoothstep(12.0, 120.0, y) * (1.0 - smoothstep(0.96, 1.0, progress))
+		_place(line, Rect2(center - 405.0, y - 54.0, 810.0, 108.0))
 		line.pivot_offset = line.size * 0.5
-		line.scale = Vector2.ONE * lerpf(0.56, 1.15, clampf(height, 0.0, 1.0))
-	credits_outro.visible = credits_done
-	_place(credits_outro, Rect2(center - 390.0, size.y * 0.32, 780.0, 115.0))
-	_place(next, Rect2(center - 118.0, size.y * 0.56, 236.0, 66.0))
-
+		line.scale = Vector2(scale_factor * lerpf(0.85, 1.05, depth), scale_factor)
+	_place(next, Rect2(center - 118.0, size.y * 0.55, 236.0, 66.0))
 
 func _hold_mouse(action: String, active: bool) -> void:
 	if active and view == View.LIVE and level.phase == Level.Phase.PLAYING:
@@ -644,11 +606,6 @@ func _held(action: String) -> bool:
 
 
 func _physics_process(delta: float) -> void:
-	if view == View.FINALE:
-		ending_elapsed += delta
-		if ending_elapsed >= FINALE_TIME:
-			_begin_credits()
-		return
 	if view == View.CREDITS:
 		if not credits_done:
 			ending_elapsed += delta

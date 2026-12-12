@@ -15,6 +15,15 @@
     #play, #levels { position: absolute; z-index: 2; pointer-events: auto; padding: 0; border: 0; border-radius: .4rem;
       background: transparent; color: transparent; cursor: pointer; touch-action: manipulation; }
     #play:focus-visible, #levels:focus-visible { outline: 3px solid #fff6da; outline-offset: 3px; }
+    #fullscreen { position: absolute; z-index: 2; left: max(8px, env(safe-area-inset-left));
+      top: max(8px, env(safe-area-inset-top)); width: clamp(27px, 5.8svh, 39px);
+      aspect-ratio: 1; display: grid; place-items: center; padding: 4px; border-radius: 6px;
+      border: 1px solid #7487b5; background: #192540ef; color: #f5f4ff; cursor: pointer; touch-action: manipulation; }
+    #fullscreen:hover { border-color: #8ff8d3; background: #263952; }
+    #fullscreen:focus-visible { outline: 2px solid #fff6da; outline-offset: 2px; }
+    #fullscreen svg { width: 100%; max-width: 21px; height: auto; fill: none; stroke: currentColor; stroke-width: 2; }
+    #fullscreen .shrink, #fullscreen[aria-pressed="true"] .expand { display: none; }
+    #fullscreen[aria-pressed="true"] .shrink { display: inline; }
     #status { position: absolute; inset: 0; z-index: 3; pointer-events: none; display: grid; place-items: center; margin: 0; padding: 1.5rem;
       color: #f5f4ff; background: #080b1c; text-align: center; font: 600 1rem system-ui, sans-serif; }
     [hidden] { display: none !important; }
@@ -28,6 +37,12 @@
     </canvas>
     <button id="play" type="button" hidden>JUGAR</button>
     <button id="levels" type="button" hidden>NIVELES</button>
+    <button id="fullscreen" type="button" aria-label="Pantalla completa" aria-pressed="false" title="Pantalla completa" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path class="expand" d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/>
+        <path class="shrink" d="M3 9h6V3m6 0v6h6m0 6h-6v6m-6 0v-6H3"/>
+      </svg>
+    </button>
     <p id="status" role="status">Cargando Órbita Cero…</p>
   </main>
 
@@ -38,6 +53,7 @@
     const canvas = document.querySelector("#canvas");
     const play = document.querySelector("#play");
     const levels = document.querySelector("#levels");
+    const fullscreen = document.querySelector("#fullscreen");
     const status = document.querySelector("#status");
 
     window.invadersIsMobileTouch = () => {
@@ -90,11 +106,25 @@
       }
     };
 
-    window.invadersTryFullscreen = () => {
-      const request = stage.requestFullscreen || stage.webkitRequestFullscreen;
+    const fullscreenRequest = () => stage.requestFullscreen || stage.webkitRequestFullscreen;
+    const canEnterFullscreen = () => typeof fullscreenRequest() === "function" &&
+      (document.fullscreenEnabled !== false || !!document.webkitFullscreenEnabled);
+
+    window.invadersFullscreenInset = visible => {
+      fullscreen.hidden = !(visible && canEnterFullscreen());
+      if (fullscreen.hidden) return {right: 0, bottom: 0};
+      const bounds = fullscreen.getBoundingClientRect();
+      return {
+        right: bounds.right / Math.max(1, stage.clientWidth),
+        bottom: bounds.bottom / Math.max(1, stage.clientHeight),
+      };
+    };
+
+    window.invadersTryFullscreen = (userRequested = false) => {
+      const request = fullscreenRequest();
       // Chrome on Android shows its own "exit full screen" notice for this API.
       // Phones already use all available viewport space without immersive fullscreen.
-      if (!window.invadersIsMobileTouch() && !document.fullscreenElement && !document.webkitFullscreenElement && request) {
+      if ((userRequested || !window.invadersIsMobileTouch()) && !document.fullscreenElement && !document.webkitFullscreenElement && canEnterFullscreen()) {
         try {
           const transition = request.call(stage);
           if (transition && typeof transition.catch === "function") transition.catch(() => {});
@@ -127,6 +157,16 @@
     }, { capture: true });
 
     const fullscreenStage = () => (document.fullscreenElement || document.webkitFullscreenElement) === stage;
+    fullscreen.addEventListener("click", () => {
+      if (fullscreenStage()) {
+        const exit = document.exitFullscreen || document.webkitExitFullscreen;
+        try { Promise.resolve(exit?.call(document)).catch(() => {}); } catch (_) {}
+      } else {
+        window.invadersTryFullscreen(true);
+      }
+      canvas.focus({ preventScroll: true });
+    });
+
     const keyboard = navigator.keyboard;
     let stageWasFullscreen = false;
     let escapeLocked = false;
@@ -134,6 +174,8 @@
 
     const onFullscreenChange = async () => {
       const active = fullscreenStage();
+      fullscreen.setAttribute("aria-pressed", String(active));
+      fullscreen.title = active ? "Salir de pantalla completa" : "Pantalla completa";
       if (active === stageWasFullscreen) return;
       stageWasFullscreen = active;
       const session = ++fullscreenSession;
