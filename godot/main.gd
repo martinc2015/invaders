@@ -10,7 +10,7 @@ const GOLD := Color("#ffdb95")
 const MOBILE_TAP_TIME := 0.10
 const MOBILE_LASER_INTERVAL := 0.30
 const STAGE_CLEAR_TIME := 2.8
-const FINALE_TIME := 2.65
+const FINALE_TIME := 6.2
 const CREDITS_TIME := 7.2
 
 class ScoreDisplay:
@@ -71,7 +71,6 @@ class ArcadeFrame:
 			for y in [29.0, size.y - 29.0]:
 				draw_rect(Rect2(x - 9.0, y - 2.0, 18.0, 4.0), Color("#ffdd8e"))
 				draw_rect(Rect2(x - 2.0, y - 9.0, 4.0, 18.0), Color("#ffdd8e"))
-		draw_rect(Rect2(size.x * 0.36, size.y - 47, size.x * 0.28, 3), Color("#ffbc67"))
 
 
 enum View { COVER, LIVE, PAUSED, RESULT, STAGE_CLEAR, FINALE, CREDITS, LEVELS }
@@ -211,7 +210,7 @@ func _ready() -> void:
 	credits_background.clip_contents = true
 	credits_background.z_index = 1
 	add_child(credits_background)
-	for entry in [["AGRADECIMIENTOS ESPECIALES", 32], ["DOT", 56]]:
+	for entry in [["AGRADECIMIENTOS ESPECIALES", 32], ["DOT", 56], ["Que la fuerza y los FPS te acompañen.", 32]]:
 		var line := _label(entry[0], entry[1], GOLD)
 		line.reparent(credits_background, false)
 		credit_lines.append(line)
@@ -356,6 +355,8 @@ func _layout() -> void:
 	_place(panel, Rect2(center - 335, middle - 124, 670, 248))
 	_place(result_title, Rect2(center - 330, middle - 102, 660, 76))
 	_place(result_detail, Rect2(center - 324, middle - 20, 648, 48))
+	if view == View.FINALE:
+		_place(result_detail, Rect2(center - 300, middle - 28, 600, 116))
 	_place(next, Rect2(center - 150, middle + 48, 300, 61))
 	if view == View.PAUSED:
 		_place(next, Rect2(center - 150, middle - 20, 300, 56))
@@ -407,6 +408,8 @@ func _show(next_view: View) -> void:
 		stage_button.visible = selector
 	levels_back.visible = selector
 	result_title.add_theme_color_override("font_color", GOLD if finale else WHITE)
+	result_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if finale else TextServer.AUTOWRAP_OFF
+	result_detail.add_theme_font_size_override("font_size", 24 if finale else 26)
 	next.z_index = 2 if credits else 0
 	next.visible = overlay or (credits and credits_done)
 	_update_hud()
@@ -541,9 +544,9 @@ func _result() -> void:
 		_show(View.STAGE_CLEAR)
 		return
 	if won:
-		result_title.add_theme_font_size_override("font_size", 55)
-		result_title.text = "¡FELICITACIONES!"
-		result_detail.text = "Completaste los %d niveles   ·   %06d" % [Level.LAST_STAGE, level.score]
+		result_title.add_theme_font_size_override("font_size", 41)
+		result_title.text = "LA BATALLA HA TERMINADO"
+		result_detail.text = "La galaxia está a salvo... por ahora.\n\nMiles de invasores fueron derrotados y, contra todo pronóstico, sobreviviste."
 		ending_elapsed = 0.0
 		_show(View.FINALE)
 		return
@@ -652,6 +655,10 @@ func _input(event: InputEvent) -> void:
 	if not event is InputEventKey:
 		return
 	var key: int = event.physical_keycode if event.physical_keycode else event.keycode
+	if view == View.COVER and event.pressed and (key == KEY_UP or key == KEY_DOWN):
+		(play if key == KEY_UP else levels_menu).grab_focus()
+		get_viewport().set_input_as_handled()
+		return
 	if view == View.LEVELS and event.pressed and not event.echo:
 		if key == KEY_ESCAPE:
 			_close_levels()

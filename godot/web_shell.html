@@ -117,6 +117,14 @@
       window.invadersLevels();
       canvas.focus({ preventScroll: true });
     });
+    document.addEventListener("keydown", event => {
+      if (play.hidden || levels.hidden || event.altKey || event.ctrlKey || event.metaKey) return;
+      const target = event.key === "ArrowUp" ? play : event.key === "ArrowDown" ? levels : null;
+      if (target === null) return;
+      event.preventDefault();
+      event.stopPropagation();
+      target.focus({ preventScroll: true });
+    }, { capture: true });
 
     const fullscreenStage = () => (document.fullscreenElement || document.webkitFullscreenElement) === stage;
     const keyboard = navigator.keyboard;

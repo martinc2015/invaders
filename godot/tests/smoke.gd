@@ -44,7 +44,17 @@ func _run() -> void:
 		and game.levels_menu.size.x == game.play.size.x and game.levels_menu.position.y > game.play.get_rect().end.y
 		and game.hints.position.y > game.levels_menu.get_rect().end.y and game.footer.position.y > game.hints.get_rect().end.y,
 		"Niveles queda centrado bajo Jugar, separado de controles y pie")
-	game.levels_menu.pressed.emit()
+	game.play.grab_focus()
+	await _key(KEY_DOWN, true)
+	await _key(KEY_DOWN, false)
+	_check(game.get_viewport().gui_get_focus_owner() == game.levels_menu, "Flecha abajo marca Niveles en portada")
+	await _key(KEY_UP, true)
+	await _key(KEY_UP, false)
+	_check(game.get_viewport().gui_get_focus_owner() == game.play, "Flecha arriba vuelve a marcar Jugar")
+	await _key(KEY_DOWN, true)
+	await _key(KEY_DOWN, false)
+	await _key(KEY_ENTER, true)
+	await _key(KEY_ENTER, false)
 	_check(game.view == game.View.LEVELS and not game.level_buttons[0].disabled and game.level_buttons[1].disabled
 		and game.level_buttons[2].disabled and game.level_buttons[3].disabled, "solo el nivel 1 está habilitado al inicio")
 	game._start_selected(2)
@@ -303,14 +313,18 @@ func _run() -> void:
 	level.fire()
 	_advance(level, 52)
 	game._physics_process(1.0 / 60.0)
-	_check(game.view == game.View.FINALE and game.result_title.text == "¡FELICITACIONES!" and level.stage == 4
-		and game.finale_frame.visible and not game.next.visible, "la victoria final muestra un cartel arcade")
+	_check(game.view == game.View.FINALE and game.result_title.text == "LA BATALLA HA TERMINADO" and level.stage == 4
+		and game.finale_frame.visible and not game.next.visible, "la victoria final muestra el cartel de fin de batalla")
+	_check(game.result_detail.text == "La galaxia está a salvo... por ahora.\n\nMiles de invasores fueron derrotados y, contra todo pronóstico, sobreviviste.",
+		"el cartel conserva los dos párrafos exactos")
 	game._physics_process(3.0)
+	_check(game.view == game.View.FINALE, "el cartel queda visible para poder leerlo")
+	game._physics_process(4.0)
 	_check(game.view == game.View.CREDITS and game.credits_background.visible and game.credits_background.color == Color.BLACK,
 		"la felicitación da paso automático a los créditos negros")
-	_check(game.credit_lines.size() == 2 and game.credit_lines[0].text == "AGRADECIMIENTOS ESPECIALES"
-		and game.credit_lines[1].text == "DOT" and not game.next.visible,
-		"los agradecimientos especiales nombran solo a Dot antes de habilitar OK")
+	_check(game.credit_lines.size() == 3 and game.credit_lines[0].text == "AGRADECIMIENTOS ESPECIALES"
+		and game.credit_lines[1].text == "DOT" and game.credit_lines[2].text == "Que la fuerza y los FPS te acompañen."
+		and not game.next.visible, "los créditos nombran a Dot y agregan la frase de los FPS antes del OK")
 	var old_y: float = game.credit_lines[1].position.y
 	game._physics_process(2.0)
 	_check(game.credit_lines[1].position.y < old_y and game.audio.music.stream == theme and game.audio.music.playing,
