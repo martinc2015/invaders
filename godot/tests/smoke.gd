@@ -339,6 +339,11 @@ func _run() -> void:
 		and game.credit_lines[5].text == "Que la fuerza y los FPS te acompañen."
 		and game.credit_lines[6].text.contains("no sos tan manco y ganaste!"),
 		"puntaje y despedida forman parte del mismo texto sin agradecimientos")
+	game._city_from_web(["Córdoba, Argentina"])
+	_check(game.credit_lines[6].text.contains("En Córdoba, Argentina no son tan mancos."),
+		"la ciudad aparece en la despedida sin alterar el resto del texto")
+	game._begin_credits()
+	_check(game.credit_lines[6].text == game.DEFAULT_FAREWELL, "una partida nueva no conserva la ubicación anterior")
 	var old_y: float = game.credit_lines[0].position.y
 	game._physics_process(2.0)
 	_check(game.credit_lines[0].position.y < old_y and game.audio.music.stream == theme and game.audio.music.playing,

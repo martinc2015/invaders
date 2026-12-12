@@ -11,6 +11,7 @@ const MOBILE_TAP_TIME := 0.10
 const MOBILE_LASER_INTERVAL := 0.30
 const STAGE_CLEAR_TIME := 2.8
 const CREDITS_TIME := 19.0
+const DEFAULT_FAREWELL := "¡Felicitaciones,\nno sos tan manco y ganaste!"
 const CREDIT_STOPS := [0.0, 100.0, 208.0, 344.0, 395.0, 515.0, 642.0]
 
 class ScoreDisplay:
@@ -99,6 +100,7 @@ var web: JavaScriptObject
 var play_callback: JavaScriptObject
 var levels_callback: JavaScriptObject
 var fullscreen_exit_callback: JavaScriptObject
+var credits_place_callback: JavaScriptObject
 
 
 func _ready() -> void:
@@ -204,7 +206,7 @@ func _ready() -> void:
 		["Completaste los %d niveles" % Level.LAST_STAGE, 30],
 		["", 34],
 		["Que la fuerza y los FPS te acompañen.", 34],
-		["¡Felicitaciones,\nno sos tan manco y ganaste!", 39],
+		[DEFAULT_FAREWELL, 39],
 	]:
 		var line := _label(entry[0], entry[1], GOLD)
 		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -377,6 +379,8 @@ func _layout() -> void:
 
 
 func _show(next_view: View) -> void:
+	if view == View.CREDITS and next_view != View.CREDITS and web != null and web.invadersCloseCityChoice != null:
+		web.invadersCloseCityChoice()
 	view = next_view
 	_sync_music()
 	_clear_input()
@@ -555,7 +559,23 @@ func _result() -> void:
 func _begin_credits() -> void:
 	ending_elapsed = 0.0
 	credit_lines[4].text = "Puntuación final: %06d" % level.score
+	_set_credits_place("")
 	_show(View.CREDITS)
+	if web != null and web.invadersOpenCityChoice != null:
+		web.invadersOpenCityChoice()
+
+
+func _set_credits_place(place: String) -> void:
+	var line := credit_lines[-1]
+	line.text = DEFAULT_FAREWELL if place.is_empty() else "¡Felicitaciones!\nEn %s no son tan mancos. ¡Ganaste!" % place
+	line.add_theme_font_size_override("font_size", 39 if place.is_empty() else 31)
+
+
+func _city_from_web(arguments: Array) -> void:
+	if view == View.CREDITS and ending_elapsed < 13.0 and arguments.size() == 1:
+		var place := str(arguments[0]).strip_edges()
+		if not place.is_empty() and place.length() <= 57:
+			_set_credits_place(place)
 
 
 func _layout_credits() -> void:
@@ -750,6 +770,8 @@ func _register_web() -> void:
 	web.invadersLevels = levels_callback
 	fullscreen_exit_callback = JavaScriptBridge.create_callback(_pause_after_fullscreen_exit)
 	web.invadersFullscreenExit = fullscreen_exit_callback
+	credits_place_callback = JavaScriptBridge.create_callback(_city_from_web)
+	web.invadersCreditsPlace = credits_place_callback
 	if web.invadersIsMobileTouch != null:
 		mobile_web = bool(web.invadersIsMobileTouch())
 
