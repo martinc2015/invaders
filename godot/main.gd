@@ -74,11 +74,12 @@ class ArcadeFrame:
 		draw_rect(Rect2(size.x * 0.36, size.y - 47, size.x * 0.28, 3), Color("#ffbc67"))
 
 
-enum View { COVER, LIVE, PAUSED, RESULT, STAGE_CLEAR, FINALE, CREDITS }
+enum View { COVER, LIVE, PAUSED, RESULT, STAGE_CLEAR, FINALE, CREDITS, LEVELS }
 var view := View.COVER
 var stage_clear_delay := 0.0
 var ending_elapsed := 0.0
 var credits_done := false
+var highest_unlocked := 1
 var level := Level.new()
 var art := Art.new()
 var audio := Audio.new()
@@ -99,6 +100,9 @@ var score_label: ScoreDisplay
 var life_icons: Array[TextureRect] = []
 var mobile_hint: Label
 var play: Button
+var levels_menu: Button
+var level_buttons: Array[Button] = []
+var levels_back: Button
 var mute: Button
 var pause: Button
 var left: Button
@@ -114,6 +118,7 @@ var credit_lines: Array[Label] = []
 var credits_outro: Label
 var web: JavaScriptObject
 var play_callback: JavaScriptObject
+var levels_callback: JavaScriptObject
 var fullscreen_exit_callback: JavaScriptObject
 
 
@@ -161,6 +166,8 @@ func _ready() -> void:
 
 	play = _button("JUGAR", 42, true)
 	play.pressed.connect(_start)
+	levels_menu = _button("NIVELES", 35)
+	levels_menu.pressed.connect(_open_levels)
 	mute = _button("Sonido: sí", 23)
 	mute.pressed.connect(_toggle_audio)
 	pause = _button("Pausa", 23)
@@ -183,6 +190,14 @@ func _ready() -> void:
 	result_detail = _label("", 26, MUTED)
 	next = _button("Continuar", 28, true)
 	next.pressed.connect(_continue_or_restart)
+	for stage in range(1, Level.LAST_STAGE + 1):
+		var stage_button := _button("", 26)
+		stage_button.add_theme_color_override("font_disabled_color", Color("#959cc2"))
+		stage_button.add_theme_stylebox_override("disabled", _style(Color("#25293e"), Color("#424963"), 8, 1))
+		stage_button.pressed.connect(_start_selected.bind(stage))
+		level_buttons.append(stage_button)
+	levels_back = _button("Volver", 25)
+	levels_back.pressed.connect(_close_levels)
 
 	finale_frame = ArcadeFrame.new()
 	add_child(finale_frame)
@@ -197,10 +212,11 @@ func _ready() -> void:
 		var line := _label(entry[0], entry[1], GOLD)
 		line.reparent(credits_background, false)
 		credit_lines.append(line)
-	credits_outro = _label("GRACIAS POR JUGAR", 42, GOLD)
+	credits_outro = _label("¡Felicitaciones,\nno sos tan manco y ganaste!", 37, GOLD)
 	credits_outro.reparent(credits_background, false)
 
 	_register_web()
+	_read_unlocked()
 	if mobile_web:
 		hints.text = "Tocá los lados para moverte · Disparo automático"
 	footer.text = _build_text()
@@ -282,7 +298,8 @@ func _layout() -> void:
 	var y := size.y
 	_place(title, Rect2(center - width * 0.5, y * 0.075, width, minf(132, y * 0.19)))
 	_place(subtitle, Rect2(center - width * 0.5, y * 0.25, width, 48))
-	_place(play, Rect2(center - 153, y * 0.715, 306, 80))
+	_place(play, Rect2(center - 314, y * 0.715, 300, 80))
+	_place(levels_menu, Rect2(center + 14, y * 0.715, 300, 80))
 	_place(hints, Rect2(center - width * 0.5, maxf(y * 0.85, play.position.y + 85), width, 48))
 	_place(footer, Rect2(17, y - 42, size.x - 34, 34))
 
@@ -295,12 +312,13 @@ func _layout() -> void:
 	art.field_offset = Vector2(x, top)
 	art.field_scale = scale
 	var compact_bar := 45.0 if compact else 62.0
-	var bar := top - compact_bar if view != View.COVER else maxf(14, y * 0.025)
+	var menu := view == View.COVER or view == View.LEVELS
+	var bar := maxf(14, y * 0.025) if menu else top - compact_bar
 	var hud_height := 42.0 if compact else 54.0
 	var button_height := 38.0 if compact else 49.0
 	var mute_width := 132.0 if compact else 152.0
 	var pause_width := 88.0 if compact else 105.0
-	var mute_x := (size.x - mute_width - 24.0) if view == View.COVER else (x + field_size.x - mute_width - 14.0)
+	var mute_x := (size.x - mute_width - 24.0) if menu else (x + field_size.x - mute_width - 14.0)
 	_place(hud, Rect2(x, bar, field_size.x - (150 if compact else 185), hud_height))
 	_place(mobile_hint, Rect2(x, top + field_size.y + 5, field_size.x, 26))
 	_place(mute, Rect2(mute_x, bar, mute_width, button_height))
@@ -335,6 +353,14 @@ func _layout() -> void:
 	_place(credits_background, Rect2(Vector2.ZERO, size))
 	if view == View.CREDITS:
 		_layout_credits()
+	elif view == View.LEVELS:
+		var selector_top := y * 0.5 - 215.0
+		_place(panel, Rect2(center - 360, selector_top, 720, 430))
+		_place(result_title, Rect2(center - 335, selector_top + 10, 670, 64))
+		_place(result_detail, Rect2(center - 335, selector_top + 70, 670, 33))
+		for index in level_buttons.size():
+			_place(level_buttons[index], Rect2(center - 280, selector_top + 118 + index * 57, 560, 49))
+		_place(levels_back, Rect2(center - 100, selector_top + 355, 200, 52))
 	_sync_web_play()
 
 
@@ -343,26 +369,31 @@ func _show(next_view: View) -> void:
 	_sync_music()
 	_clear_input()
 	var cover := view == View.COVER
+	var selector := view == View.LEVELS
 	var overlay := view == View.PAUSED or view == View.RESULT or view == View.STAGE_CLEAR
 	var finale := view == View.FINALE
 	var credits := view == View.CREDITS
-	art.opening = cover
+	art.opening = cover or selector
 	title.visible = cover
 	subtitle.visible = cover
 	play.visible = cover
+	levels_menu.visible = cover
 	hints.visible = cover
-	hud.visible = not cover
+	hud.visible = not (cover or selector)
 	mobile_hint.visible = view == View.LIVE and mobile_web
 	pause.visible = view == View.LIVE
 	left.visible = view == View.LIVE and not mobile_web
 	right.visible = view == View.LIVE and not mobile_web
 	fire.visible = view == View.LIVE and not mobile_web
-	panel.visible = overlay
+	panel.visible = overlay or selector
 	finale_frame.visible = finale
 	credits_background.visible = credits
 	mute.visible = not credits
-	result_title.visible = overlay or finale
-	result_detail.visible = overlay or finale
+	result_title.visible = overlay or finale or selector
+	result_detail.visible = overlay or finale or selector
+	for stage_button in level_buttons:
+		stage_button.visible = selector
+	levels_back.visible = selector
 	result_title.add_theme_color_override("font_color", GOLD if finale else WHITE)
 	next.z_index = 2 if credits else 0
 	next.visible = overlay or (credits and credits_done)
@@ -370,14 +401,67 @@ func _show(next_view: View) -> void:
 	_layout()
 	if overlay:
 		next.grab_focus()
+	elif selector:
+		level_buttons[highest_unlocked - 1].grab_focus()
 	elif view == View.LIVE:
 		get_viewport().gui_release_focus()
 
 
-func _start() -> void:
+func _start(stage: int = 1) -> void:
 	level.touch_mode = mobile_web
-	level.reset()
+	level.reset(stage)
 	_show(View.LIVE)
+
+
+func _read_unlocked() -> void:
+	if web != null and web.invadersReadProgress != null:
+		var stored := int(web.invadersReadProgress(Level.LAST_STAGE))
+		highest_unlocked = maxi(highest_unlocked, clampi(stored, 1, Level.LAST_STAGE))
+
+
+func _save_reached_stage() -> void:
+	_read_unlocked()
+	if level.stage <= highest_unlocked:
+		return
+	highest_unlocked = level.stage
+	if web != null and web.invadersSaveProgress != null:
+		web.invadersSaveProgress(highest_unlocked, Level.LAST_STAGE)
+
+
+func _open_levels() -> void:
+	if view != View.COVER:
+		return
+	_read_unlocked()
+	for index in level_buttons.size():
+		var stage_button := level_buttons[index]
+		var name := String(Level.STAGE_NAMES[index]).to_upper()
+		stage_button.disabled = index >= highest_unlocked
+		stage_button.text = "%d  ·  %s%s" % [index + 1, name, "  ·  BLOQUEADO" if stage_button.disabled else ""]
+		stage_button.tooltip_text = "Llegá a este nivel para desbloquearlo." if stage_button.disabled else "Empezar una partida en este nivel."
+	result_title.text = "NIVELES"
+	result_title.add_theme_font_size_override("font_size", 52)
+	result_detail.text = "Elegí un nivel que ya hayas alcanzado."
+	_show(View.LEVELS)
+
+
+func _close_levels() -> void:
+	_show(View.COVER)
+	levels_menu.grab_focus()
+
+
+func _start_selected(stage: int) -> void:
+	if view != View.LEVELS or stage < 1 or stage > highest_unlocked:
+		return
+	if web != null and web.invadersTryFullscreen != null:
+		web.invadersTryFullscreen()
+	_start(stage)
+
+
+func _move_level_focus(direction: int) -> void:
+	var options: Array[Button] = level_buttons.slice(0, highest_unlocked)
+	options.append(levels_back)
+	var current := options.find(get_viewport().gui_get_focus_owner())
+	options[posmod(current + direction, options.size())].grab_focus()
 
 
 func _update_hud() -> void:
@@ -388,7 +472,7 @@ func _update_hud() -> void:
 
 
 func _sync_music() -> void:
-	audio.sync_music(view in [View.COVER, View.LIVE, View.STAGE_CLEAR, View.RESULT, View.FINALE, View.CREDITS], view == View.PAUSED)
+	audio.sync_music(view in [View.COVER, View.LIVE, View.STAGE_CLEAR, View.RESULT, View.FINALE, View.CREDITS, View.LEVELS], view == View.PAUSED)
 
 
 func _toggle_audio() -> void:
@@ -415,6 +499,7 @@ func _toggle_pause() -> void:
 func _continue_or_restart() -> void:
 	if view == View.STAGE_CLEAR:
 		if level.next_stage():
+			_save_reached_stage()
 			result_title.add_theme_font_size_override("font_size", 64)
 			_show(View.LIVE)
 	elif view == View.PAUSED:
@@ -469,7 +554,7 @@ func _layout_credits() -> void:
 		line.pivot_offset = line.size * 0.5
 		line.scale = Vector2.ONE * lerpf(0.56, 1.15, clampf(height, 0.0, 1.0))
 	credits_outro.visible = credits_done
-	_place(credits_outro, Rect2(center - 390.0, size.y * 0.36, 780.0, 80.0))
+	_place(credits_outro, Rect2(center - 390.0, size.y * 0.32, 780.0, 115.0))
 	_place(next, Rect2(center - 118.0, size.y * 0.56, 236.0, 66.0))
 
 
@@ -547,6 +632,19 @@ func _input(event: InputEvent) -> void:
 	if not event is InputEventKey:
 		return
 	var key: int = event.physical_keycode if event.physical_keycode else event.keycode
+	if view == View.LEVELS and event.pressed and not event.echo:
+		if key == KEY_ESCAPE:
+			_close_levels()
+		elif key == KEY_UP or key == KEY_DOWN:
+			_move_level_focus(1 if key == KEY_DOWN else -1)
+		elif key == KEY_ENTER or key == KEY_KP_ENTER:
+			var focused := get_viewport().gui_get_focus_owner() as Button
+			if focused != null and not focused.disabled:
+				focused.pressed.emit()
+		else:
+			return
+		get_viewport().set_input_as_handled()
+		return
 	if (key == KEY_P or key == KEY_ESCAPE) and event.pressed and not event.echo and (view == View.LIVE or view == View.PAUSED):
 		_toggle_pause()
 		get_viewport().set_input_as_handled()
@@ -557,7 +655,9 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 	if view == View.COVER and (key == KEY_ENTER or key == KEY_KP_ENTER) and event.pressed and not event.echo:
-		if web != null and web.invadersStartFromInput != null:
+		if get_viewport().gui_get_focus_owner() == levels_menu:
+			_open_levels()
+		elif web != null and web.invadersStartFromInput != null:
 			web.invadersStartFromInput()
 		else:
 			_start()
@@ -619,6 +719,8 @@ func _register_web() -> void:
 	web = JavaScriptBridge.get_interface("window")
 	play_callback = JavaScriptBridge.create_callback(_play_from_web)
 	web.invadersPlay = play_callback
+	levels_callback = JavaScriptBridge.create_callback(_open_levels_from_web)
+	web.invadersLevels = levels_callback
 	fullscreen_exit_callback = JavaScriptBridge.create_callback(_pause_after_fullscreen_exit)
 	web.invadersFullscreenExit = fullscreen_exit_callback
 	if web.invadersIsMobileTouch != null:
@@ -636,12 +738,20 @@ func _play_from_web(_arguments: Array) -> void:
 		_start()
 
 
+func _open_levels_from_web(_arguments: Array) -> void:
+	_open_levels()
+
+
 func _sync_web_play() -> void:
 	if web == null or web.invadersSetPlayBounds == null:
 		return
 	var box := play.get_global_rect()
 	web.invadersSetPlayBounds(view == View.COVER, box.position.x / size.x, box.position.y / size.y,
 		box.size.x / size.x, box.size.y / size.y)
+	if web.invadersSetLevelsBounds != null:
+		var bounds := levels_menu.get_global_rect()
+		web.invadersSetLevelsBounds(view == View.COVER, bounds.position.x / size.x, bounds.position.y / size.y,
+			bounds.size.x / size.x, bounds.size.y / size.y)
 
 
 func _build_text() -> String:

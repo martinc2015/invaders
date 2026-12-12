@@ -12,9 +12,9 @@
     #stage { position: relative; isolation: isolate; }
     #canvas { position: absolute; inset: 0; z-index: 0 !important; display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
     #canvas:focus-visible { outline: 2px solid #8ff8d3; outline-offset: -2px; }
-    #play { position: absolute; z-index: 2; pointer-events: auto; padding: 0; border: 0; border-radius: .4rem;
+    #play, #levels { position: absolute; z-index: 2; pointer-events: auto; padding: 0; border: 0; border-radius: .4rem;
       background: transparent; color: transparent; cursor: pointer; touch-action: manipulation; }
-    #play:focus-visible { outline: 3px solid #fff6da; outline-offset: 3px; }
+    #play:focus-visible, #levels:focus-visible { outline: 3px solid #fff6da; outline-offset: 3px; }
     #status { position: absolute; inset: 0; z-index: 3; pointer-events: none; display: grid; place-items: center; margin: 0; padding: 1.5rem;
       color: #f5f4ff; background: #080b1c; text-align: center; font: 600 1rem system-ui, sans-serif; }
     [hidden] { display: none !important; }
@@ -27,6 +27,7 @@
       El juego necesita un navegador con Canvas, WebGL 2 y WebAssembly.
     </canvas>
     <button id="play" type="button" hidden>JUGAR</button>
+    <button id="levels" type="button" hidden>NIVELES</button>
     <p id="status" role="status">Cargando Órbita Cero…</p>
   </main>
 
@@ -36,6 +37,7 @@
     const stage = document.querySelector("#stage");
     const canvas = document.querySelector("#canvas");
     const play = document.querySelector("#play");
+    const levels = document.querySelector("#levels");
     const status = document.querySelector("#status");
 
     window.invadersIsMobileTouch = () => {
@@ -60,8 +62,35 @@
       }
     };
 
-    window.invadersStartFromInput = () => {
-      if (typeof window.invadersPlay !== "function" || play.hidden) return;
+    window.invadersSetLevelsBounds = (visible, x, y, width, height) => {
+      levels.style.left = (x * 100) + "%";
+      levels.style.top = (y * 100) + "%";
+      levels.style.width = (width * 100) + "%";
+      levels.style.height = (height * 100) + "%";
+      levels.hidden = !(visible && typeof window.invadersLevels === "function");
+    };
+
+    const progressKey = "invaders-level-unlocked-v1";
+    window.invadersReadProgress = limit => {
+      try {
+        const raw = localStorage.getItem(progressKey);
+        const level = Number(raw);
+        return /^[1-9]\d*$/.test(raw ?? "") && Number.isInteger(level) && level <= limit ? level : 1;
+      } catch (_) {
+        return 1;
+      }
+    };
+    window.invadersSaveProgress = (reached, limit) => {
+      try {
+        if (Number.isInteger(reached) && reached > window.invadersReadProgress(limit) && reached <= limit) {
+          localStorage.setItem(progressKey, String(reached));
+        }
+      } catch (_) {
+        // The game still remembers unlocks for this session if storage is blocked.
+      }
+    };
+
+    window.invadersTryFullscreen = () => {
       const request = stage.requestFullscreen || stage.webkitRequestFullscreen;
       // Chrome on Android shows its own "exit full screen" notice for this API.
       // Phones already use all available viewport space without immersive fullscreen.
@@ -73,11 +102,21 @@
           // A browser without fullscreen still plays in the full window.
         }
       }
+    };
+
+    window.invadersStartFromInput = () => {
+      if (typeof window.invadersPlay !== "function" || play.hidden) return;
+      window.invadersTryFullscreen();
       window.invadersPlay();
       canvas.focus({ preventScroll: true });
     };
 
     play.addEventListener("click", window.invadersStartFromInput);
+    levels.addEventListener("click", () => {
+      if (levels.hidden || typeof window.invadersLevels !== "function") return;
+      window.invadersLevels();
+      canvas.focus({ preventScroll: true });
+    });
 
     const fullscreenStage = () => (document.fullscreenElement || document.webkitFullscreenElement) === stage;
     const keyboard = navigator.keyboard;

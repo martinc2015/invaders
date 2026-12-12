@@ -39,6 +39,19 @@ func _run() -> void:
 	await process_frame
 	game.set_physics_process(false)
 	var level: Level = game.level
+	_check(game.levels_menu.visible, "Niveles aparece en la portada")
+	game.levels_menu.pressed.emit()
+	_check(game.view == game.View.LEVELS and not game.level_buttons[0].disabled and game.level_buttons[1].disabled
+		and game.level_buttons[2].disabled and game.level_buttons[3].disabled, "solo el nivel 1 está habilitado al inicio")
+	game._start_selected(2)
+	_check(game.view == game.View.LEVELS, "no se puede entrar a un nivel bloqueado")
+	await _key(KEY_DOWN, true)
+	await _key(KEY_DOWN, false)
+	_check(game.get_viewport().gui_get_focus_owner() == game.levels_back, "las flechas saltan niveles bloqueados")
+	await _key(KEY_ESCAPE, true)
+	await _key(KEY_ESCAPE, false)
+	_check(game.view == game.View.COVER, "Esc vuelve del selector al menú")
+	game.play.grab_focus()
 	_check(game.view == game.View.COVER and game.play.visible and game.art.opening, "escena real abre en la portada")
 	_check(ProjectSettings.get_setting("display/window/size/mode") == Window.MODE_WINDOWED, "la configuración compartida deja fullscreen web al shell")
 	var left_image: Image = game.left.icon.get_image()
@@ -198,6 +211,7 @@ func _run() -> void:
 	game._physics_process(2.0)
 	_check(game.view == game.View.LIVE and level.stage == 2 and level.score == 40 and level.lives == 2
 		and level.shields.size() == 38 and game.art._in_nebula(), "nivel 2 automático: conserva puntaje y reservas, cambia la paleta y repone escudos")
+	_check(game.highest_unlocked == 2, "llegar al nivel 2 lo habilita sin tener que ganarlo")
 	_check(game.audio.music.playing and not game.audio.music.stream_paused
 		and game.audio.music.stream == theme,
 		"el nivel 2 continúa la misma pista sin reemplazar el audio")
@@ -297,9 +311,19 @@ func _run() -> void:
 	_check(game.view == game.View.CREDITS and not game.next.visible, "Enter no vuelve al menú antes de que pasen los créditos")
 	game._physics_process(6.0)
 	_check(game.next.visible and game.next.text == "OK" and not game.credit_lines[1].visible, "los créditos terminan y aparece OK")
+	_check(game.credits_outro.visible and game.credits_outro.text.contains("no sos tan manco y ganaste!"),
+		"el mensaje final aparece junto al OK")
 	game.next.pressed.emit()
 	_check(game.view == game.View.COVER and game.play.visible and not game.credits_background.visible,
 		"OK vuelve al menú principal sin empezar otra partida")
+	game.levels_menu.pressed.emit()
+	_check(game.level_buttons.all(func(button): return not button.disabled), "al llegar al cuarto, todos los niveles quedan accesibles")
+	game.level_buttons[2].pressed.emit()
+	_check(game.view == game.View.LIVE and level.stage == 3 and level.score == 0 and level.lives == 3,
+		"elegir nivel 3 inicia una partida nueva sin restaurar el puntaje ni las reservas viejas")
+	_check(game.highest_unlocked == 4, "jugar un nivel anterior no vuelve a bloquear el cuarto")
+	game._show(game.View.COVER)
+	game.play.grab_focus()
 	await _key(KEY_ENTER, true)
 	await _key(KEY_ENTER, false)
 	_check(game.view == game.View.LIVE and level.stage == 1 and level.lives == 3 and level.fleet.size() == 28

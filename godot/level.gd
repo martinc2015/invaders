@@ -53,8 +53,8 @@ var final_hit := false
 var rng := RandomNumberGenerator.new()
 
 
-func reset() -> void:
-	stage = 1
+func reset(start_stage: int = 1) -> void:
+	stage = clampi(start_stage, 1, LAST_STAGE)
 	score = 0
 	lives = STARTING_RESERVES
 	_load_wave()
