@@ -47,6 +47,8 @@ func _run() -> void:
 	await _key(KEY_ENTER, false)
 	_check(game.view == game.View.LIVE and not game.play.visible, "Enter va directo de portada a nivel")
 	_check(level.lives == 3 and level.fleet.size() == 28 and level.shields.size() == 38, "nivel único, tres vidas, 28 naves y dos escudos")
+	game._physics_process(1.0 / 60.0)
+	_check(level.lasers.is_empty(), "en escritorio el disparo sigue siendo manual")
 
 	await _key(KEY_RIGHT, true)
 	await _key(KEY_SPACE, true)
@@ -139,10 +141,52 @@ func _run() -> void:
 		level.bombs.append(Rect2(level.ship.get_center().x, level.ship.position.y - 12, 8, 15))
 		game._physics_process(1.0 / 60.0)
 	_check(game.view == game.View.RESULT and level.lives == 0 and level.defeat == "Te quedaste sin vidas.", "tres impactos sin cobertura también causan derrota")
+	_check_mobile(game)
 	game.free()
 	await process_frame
 	print("%d comprobaciones; %d fallos" % [checks, failures])
 	quit(1 if failures else 0)
+
+func _check_mobile(game: Control) -> void:
+	game.mobile_web = true
+	game._start()
+	var dt := 1.0 / 60.0
+	game._physics_process(dt)
+	_check(not game.level.lasers.is_empty() and not game.left.visible and not game.right.visible and not game.fire.visible,
+		"en móvil dispara sin tocar y se ocultan los botones redundantes")
+	var touch := InputEventScreenTouch.new()
+	touch.index = 1
+	touch.position = game.pause.get_global_rect().get_center()
+	touch.pressed = true
+	game._input(touch)
+	_check(game.held_touch.is_empty(), "tocar un botón de la interfaz no mueve la nave")
+	touch.position = game.art.field_offset + Vector2(12, 96)
+	var start_x: float = game.level.ship.position.x
+	game._input(touch)
+	touch.pressed = false
+	game._input(touch)
+	game._physics_process(dt)
+	_check(game.level.ship.position.x < start_x and game.held_touch.is_empty(), "un toque corto a la izquierda también mueve")
+	for tick in 10:
+		game._physics_process(dt)
+	var left_x: float = game.level.ship.position.x
+	touch.position.x = game.size.x - 20
+	touch.pressed = true
+	game._input(touch)
+	for tick in 12:
+		game._physics_process(dt)
+	_check(game.level.ship.position.x > left_x + 50.0, "mantener a la derecha mueve hacia la derecha")
+	touch.pressed = false
+	game._input(touch)
+	var stopped: float = game.level.ship.position.x
+	game._physics_process(dt)
+	_check(is_equal_approx(game.level.ship.position.x, stopped), "soltar después de mantener detiene la nave")
+	game._show(game.View.PAUSED)
+	var cooldown: float = game.level.laser_delay
+	var shots: int = game.level.lasers.size()
+	for tick in 30:
+		game._physics_process(dt)
+	_check(is_equal_approx(game.level.laser_delay, cooldown) and game.level.lasers.size() == shots, "en pausa el disparo automático no avanza")
 
 
 func _segment_exists(level: Level, x: float, y: float) -> bool:

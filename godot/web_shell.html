@@ -1,9 +1,10 @@
 <!doctype html>
-<html lang="es">
+<html lang="es" translate="no">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#080b1c">
+  <meta name="google" content="notranslate">
   <title>Órbita Cero</title>
   <style>
     * { box-sizing: border-box; }
@@ -36,6 +37,14 @@
     const canvas = document.querySelector("#canvas");
     const play = document.querySelector("#play");
     const status = document.querySelector("#status");
+
+    window.invadersIsMobileTouch = () => {
+      const mobileBrowser = navigator.userAgentData?.mobile
+        || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+        || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      const touchCapable = navigator.maxTouchPoints > 0 || ("ontouchstart" in window);
+      return mobileBrowser && touchCapable;
+    };
 
     window.invadersSetPlayBounds = (visible, x, y, width, height) => {
       play.style.left = (x * 100) + "%";

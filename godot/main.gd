@@ -7,6 +7,7 @@ const WHITE := Color("#f5f4ff")
 const MUTED := Color("#c0c9e6")
 const MINT := Color("#8ff8d3")
 const GOLD := Color("#ffdb95")
+const MOBILE_TAP_TIME := 0.10
 
 enum View { COVER, LIVE, PAUSED, RESULT }
 var view := View.COVER
@@ -15,6 +16,9 @@ var art := Art.new()
 var audio := Audio.new()
 var held_keys := {}
 var held_touch := {}
+var mobile_web := false
+var mobile_nudge := 0.0
+var mobile_nudge_time := 0.0
 var held_mouse := {}
 var touch_buttons := {}
 
@@ -23,6 +27,7 @@ var subtitle: Label
 var hints: Label
 var footer: Label
 var hud: Label
+var mobile_hint: Label
 var play: Button
 var mute: Button
 var pause: Button
@@ -59,6 +64,9 @@ func _ready() -> void:
 	hints = _label("Flechas o A/D  ·  ESPACIO para disparar  ·  P para pausar", 25, MUTED)
 	footer = _label("Versión local", 18, MUTED)
 	hud = _label("", 30, GOLD)
+	mobile_hint = _label("Tocá los lados para moverte · Disparo automático", 18, MUTED)
+	mobile_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mobile_hint.visible = false
 	hud.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 
 	play = _button("JUGAR", 42, true)
@@ -91,6 +99,8 @@ func _ready() -> void:
 	next.pressed.connect(_continue_or_restart)
 
 	_register_web()
+	if mobile_web:
+		hints.text = "Tocá los lados para moverte · Disparo automático"
 	footer.text = _build_text()
 	footer.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	footer.clip_text = true
@@ -171,6 +181,7 @@ func _layout() -> void:
 	var button_height := 38.0 if compact else 49.0
 	var button_width := 111.0 if compact else 132.0
 	_place(hud, Rect2(x, bar, field_size.x - (150 if compact else 185), hud_height))
+	_place(mobile_hint, Rect2(x, top + field_size.y + 5, field_size.x, 26))
 	_place(mute, Rect2((size.x - 156) if view == View.COVER else (art.field_offset.x + field_size.x - button_width - 14), bar, button_width, button_height))
 	_place(pause, Rect2(art.field_offset.x + field_size.x - (button_width + 116), bar, 88 if compact else 105, button_height))
 
@@ -213,10 +224,11 @@ func _show(next_view: View) -> void:
 	play.visible = cover
 	hints.visible = cover
 	hud.visible = not cover
+	mobile_hint.visible = view == View.LIVE and mobile_web
 	pause.visible = view == View.LIVE
-	left.visible = view == View.LIVE
-	right.visible = view == View.LIVE
-	fire.visible = view == View.LIVE
+	left.visible = view == View.LIVE and not mobile_web
+	right.visible = view == View.LIVE and not mobile_web
+	fire.visible = view == View.LIVE and not mobile_web
 	panel.visible = overlay
 	result_title.visible = overlay
 	result_detail.visible = overlay
@@ -287,6 +299,8 @@ func _clear_input() -> void:
 	held_keys.clear()
 	held_touch.clear()
 	held_mouse.clear()
+	mobile_nudge = 0.0
+	mobile_nudge_time = 0.0
 
 
 func _held(action: String) -> bool:
@@ -297,7 +311,10 @@ func _physics_process(delta: float) -> void:
 	if view != View.LIVE:
 		return
 	var move := float(int(_held("right")) - int(_held("left")))
-	level.step(delta, move, _held("fire"))
+	if mobile_web and move == 0.0 and held_touch.is_empty() and mobile_nudge_time > 0.0:
+		move = mobile_nudge
+	mobile_nudge_time = maxf(0.0, mobile_nudge_time - delta)
+	level.step(delta, move, _held("fire") or mobile_web)
 	_update_hud()
 	if level.phase != Level.Phase.PLAYING:
 		_result()
@@ -311,6 +328,11 @@ func _notification(what: int) -> void:
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		_touch(event)
+	elif event is InputEventScreenDrag and view == View.LIVE and mobile_web and held_touch.has(event.index):
+		var side := _mobile_direction(event.position.x)
+		held_touch[event.index] = side
+		mobile_nudge = 1.0 if side == "right" else -1.0
+		get_viewport().set_input_as_handled()
 	if not event is InputEventKey:
 		return
 	var key: int = event.physical_keycode if event.physical_keycode else event.keycode
@@ -351,16 +373,29 @@ func _input(event: InputEvent) -> void:
 func _touch(event: InputEventScreenTouch) -> void:
 	if held_touch.has(event.index) and (not event.pressed or event.canceled):
 		held_touch.erase(event.index)
+		if event.canceled:
+			mobile_nudge_time = 0.0
 		get_viewport().set_input_as_handled()
 	elif view == View.LIVE and event.pressed:
 		for action in touch_buttons:
 			var button: Button = touch_buttons[action]
-			if button.get_global_rect().has_point(event.position):
+			if button.visible and button.get_global_rect().has_point(event.position):
 				held_touch[event.index] = action
 				if action == "fire":
 					level.fire()
 				get_viewport().set_input_as_handled()
-				break
+				return
+		if mobile_web and not event.canceled:
+			if (pause.visible and pause.get_global_rect().has_point(event.position)) or (mute.visible and mute.get_global_rect().has_point(event.position)):
+				return
+			var side := _mobile_direction(event.position.x)
+			held_touch[event.index] = side
+			mobile_nudge = 1.0 if side == "right" else -1.0
+			mobile_nudge_time = MOBILE_TAP_TIME
+			get_viewport().set_input_as_handled()
+
+func _mobile_direction(x: float) -> String:
+	return "right" if x >= size.x * 0.5 else "left"
 
 
 func _register_web() -> void:
@@ -369,6 +404,8 @@ func _register_web() -> void:
 	web = JavaScriptBridge.get_interface("window")
 	play_callback = JavaScriptBridge.create_callback(_play_from_web)
 	web.invadersPlay = play_callback
+	if web.invadersIsMobileTouch != null:
+		mobile_web = bool(web.invadersIsMobileTouch())
 
 
 func _play_from_web(_arguments: Array) -> void:
