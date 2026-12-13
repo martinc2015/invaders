@@ -455,12 +455,42 @@ func _check_custom_map() -> void:
 	_check(wave.phase == Level.Phase.WON and not wave.next_stage(), "la nave superior completa la prueba sin avanzar la campaña")
 
 
+func _check_map_edit_tools(game: Control) -> void:
+	var edit: Control = game.editor
+	var stored: MapLayout = edit.map
+	var fixture := MapLayout.new()
+	fixture.pieces = [{"kind":"upper", "x":120, "y":50}, {"kind":"invasor", "x":340, "y":80}]
+	for x in [26, 250, 580, 800]:
+		fixture.pieces.append({"kind":"shield", "x":x, "y":365})
+	edit.map = fixture
+	var scale_factor: Vector2 = edit.board.size / MapLayout.FIELD
+	edit._select("select")
+	edit.edit_at(Vector2(148, 62) * scale_factor)
+	_check(edit.selected_index == 0, "Seleccionar marca una nave colocada")
+	edit.edit_at(Vector2(340, 72) * scale_factor)
+	_check(fixture.pieces[0].x == 120 and edit.selected_index == 0, "mover sobre otra nave no modifica el mapa")
+	edit.edit_at(Vector2(235, 122) * scale_factor)
+	_check(fixture.pieces[0] == {"kind":"upper", "x":207.0, "y":110.0}, "se puede mover la nave superior sin saltarse el límite")
+	_check(edit.clear_selection() and not edit.clear_selection(), "la selección se puede cancelar")
+	edit.edit_at(Vector2(92, 401) * scale_factor)
+	edit.edit_at(Vector2(150, 311) * scale_factor)
+	_check(fixture.pieces[2].x == 84 and fixture.pieces.size() == 6, "se puede mover una de cuatro barreras sin crear una quinta")
+	edit._select("erase")
+	edit.edit_at(Vector2(235, 122) * scale_factor)
+	_check(fixture.pieces.size() == 5 and fixture.pieces.all(func(piece): return piece.kind != "upper"), "el borrador solo elimina la pieza tocada")
+	edit.edit_at(Vector2(235, 122) * scale_factor)
+	_check(fixture.pieces.size() == 5, "el borrador no cambia el mapa al tocar espacio vacío")
+	edit.map = stored
+	edit._select("invasor")
+
+
 func _check_editor_entry(game: Control) -> void:
 	if not game.editor_access:
 		_check(not game.editor_menu.visible and game.editor == null, "el menú normal solo muestra Jugar y Niveles")
 		return
 	game.editor_menu.pressed.emit()
 	_check(game.view == game.View.EDITOR and game.editor.visible, "el acceso de autor abre el editor")
+	_check_map_edit_tools(game)
 	var stored: MapLayout = game.editor.map
 	var fixture := MapLayout.new()
 	fixture.pieces.assign([{"kind": "invasor", "x": 310, "y": 105}])

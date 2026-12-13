@@ -8,7 +8,7 @@ Arcade espacial de siete niveles hecho en Godot 4 con el renderer Compatibility.
 
 Abrí el [editor en su propia página](https://martinc2015.github.io/invaders/editor.html). El juego normal conserva su propia página, **index.html**, sin acceso al editor. En Godot de escritorio, arrancá con `godot --path godot -- --editor-map`. El enlace al editor no tiene contraseña: cualquiera que tenga la URL puede abrirlo. Para acceso privado, serví la exportación localmente o en un alojamiento con permisos.
 
-Identificá el nivel con un número a partir de 8 y un nombre opcional. Elegí fondo, paleta de naves y color de barreras. Seleccioná una pieza y colocala con clic o toque. **Quitar** elimina una pieza del tablero. Podés ubicar hasta cuatro barreras, una nave superior y hasta 60 enemigos entre todos los modelos. **Probar mapa** abre una partida y podés volver al editor desde la pausa o al terminar. El borrador se guarda en este navegador o en el almacenamiento local de Godot.
+Identificá el nivel con un número a partir de 8 y un nombre opcional. Elegí fondo, paleta de naves y color de barreras. Seleccioná una pieza y colocala con clic o toque. **Seleccionar** permite elegir una nave o barrera colocada y moverla con otro clic; Escape cancela la selección. **Borrador** elimina la pieza que toques. Podés ubicar hasta cuatro barreras, una nave superior y hasta 60 enemigos entre todos los modelos. **Probar mapa** abre una partida y podés volver al editor desde la pausa o al terminar. El borrador se guarda en este navegador o en el almacenamiento local de Godot.
 
 **Exportar JSON** guarda un borrador portable. **Importar JSON** valida el archivo entero antes de reemplazar el borrador. El formato de versión 1 contiene:
 

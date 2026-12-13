@@ -916,7 +916,8 @@ func _input(event: InputEvent) -> void:
 		return
 	var key: int = event.physical_keycode if event.physical_keycode else event.keycode
 	if view == View.EDITOR and event.pressed and key == KEY_ESCAPE and not event.echo:
-		_close_editor()
+		if not editor.clear_selection():
+			_close_editor()
 		get_viewport().set_input_as_handled()
 		return
 	if view == View.COVER and event.pressed and (key == KEY_UP or key == KEY_DOWN):

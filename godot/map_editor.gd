@@ -3,6 +3,9 @@ extends Control
 const Map = preload("res://map_layout.gd")
 const Level = preload("res://level.gd")
 const FIELD := Map.FIELD
+const EDIT_TOOLS := {"erase": "Borrador", "select": "Seleccionar"}
+const SELECTION_COLOR := Color("#ffd777")
+const ERASE_COLOR := Color("#ff8396")
 
 signal back_requested
 signal play_requested
@@ -42,6 +45,7 @@ var file_dialog: FileDialog
 var loading_fields := false
 var tools: Array[Button] = []
 var active_kind := "invasor"
+var selected_index := -1
 var hover_at := Vector2(-1, -1)
 
 
@@ -116,12 +120,21 @@ func setup(renderer: Node2D, web: JavaScriptObject) -> void:
 	status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	add_child(status)
 	var group := ButtonGroup.new()
-	for kind in Map.LABELS:
-		var button := _make_button(Map.LABELS[kind])
+	for value in Map.LABELS.keys() + EDIT_TOOLS.keys():
+		var kind: String = value
+		var label: String = EDIT_TOOLS[kind] if EDIT_TOOLS.has(kind) else Map.LABELS[kind]
+		var button := _make_button(label)
 		button.toggle_mode = true
 		button.button_group = group
 		button.button_pressed = kind == active_kind
-		button.icon = art.map_icon(kind)
+		if kind == "select":
+			button.tooltip_text = "Elegí una pieza colocada y después tocá su nueva posición."
+			button.add_theme_color_override("font_color", SELECTION_COLOR)
+		elif kind == "erase":
+			button.tooltip_text = "Tocá una pieza del tablero para borrarla."
+			button.add_theme_color_override("font_color", ERASE_COLOR)
+		else:
+			button.icon = art.map_icon(kind)
 		button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		button.add_theme_constant_override("icon_max_width", 54)
 		button.pressed.connect(_select.bind(kind))
@@ -230,6 +243,7 @@ func _apply_import(source: String) -> void:
 	if not error.is_empty():
 		_update(error)
 		return
+	selected_index = -1
 	_refresh_fields()
 	_save("Mapa importado.")
 
@@ -286,25 +300,67 @@ func arrange(area: Rect2, portrait_phone: bool) -> void:
 
 func _select(kind: String) -> void:
 	active_kind = kind
-	_update("Tocá una pieza para quitarla." if kind == "erase" else "Colocá %s en el tablero." % Map.LABELS[kind].to_lower())
+	selected_index = -1
+	match kind:
+		"erase":
+			_update("Borrador: tocá una nave o barrera para eliminarla.")
+		"select":
+			_update("Seleccioná una nave o barrera que ya esté en el tablero.")
+		_:
+			_update("Colocá %s en el tablero." % Map.LABELS[kind].to_lower())
 
 
-func _candidate(at: Vector2) -> Dictionary:
+func clear_selection() -> bool:
+	if selected_index < 0:
+		return false
+	selected_index = -1
+	_update("Selección cancelada.")
+	return true
+
+
+func _candidate(at: Vector2, kind: String) -> Dictionary:
 	var center := at * FIELD / board.size
-	var position := (center - Map.piece_size(active_kind) * 0.5).round()
-	return {"kind": active_kind, "x": position.x, "y": position.y}
+	var position := (center - Map.piece_size(kind) * 0.5).round()
+	return {"kind": kind, "x": position.x, "y": position.y}
+
+
+func _piece_at(at: Vector2) -> int:
+	var spot := at * FIELD / board.size
+	for index in range(map.pieces.size() - 1, -1, -1):
+		if Map.piece_rect(map.pieces[index]).has_point(spot):
+			return index
+	return -1
 
 
 func edit_at(at: Vector2) -> void:
 	if active_kind == "erase":
-		for index in range(map.pieces.size() - 1, -1, -1):
-			if Map.piece_rect(map.pieces[index]).has_point(at * FIELD / board.size):
-				map.pieces.remove_at(index)
-				_save("Pieza quitada.")
-				return
-		_update("Tocá el interior de una pieza para quitarla.")
+		var hit := _piece_at(at)
+		if hit >= 0:
+			map.pieces.remove_at(hit)
+			_save("Pieza borrada.")
+		else:
+			_update("Tocá el interior de una pieza para borrarla.")
 		return
-	var piece := _candidate(at)
+	if active_kind == "select":
+		var hit := _piece_at(at)
+		if hit >= 0:
+			if hit == selected_index:
+				clear_selection()
+			else:
+				selected_index = hit
+				_update("%s: tocá su nueva ubicación." % Map.LABELS[map.pieces[hit].kind])
+		elif selected_index >= 0:
+			var moved := _candidate(at, map.pieces[selected_index].kind)
+			var error := map.placement_error(moved, selected_index)
+			if error.is_empty():
+				map.pieces[selected_index] = moved
+				_save("Pieza movida.")
+			else:
+				_update(error)
+		else:
+			_update("Primero seleccioná una pieza colocada.")
+		return
+	var piece := _candidate(at, active_kind)
 	var error := map.placement_error(piece)
 	if not error.is_empty():
 		_update(error)
@@ -346,11 +402,19 @@ func paint_board(canvas: Control) -> void:
 	canvas.draw_texture_rect(art.ship_texture, Rect2(Level.SHIP_START, Level.SHIP_SIZE), false)
 	for piece in map.pieces:
 		_draw_piece(canvas, piece, 1.0)
-	if hover_at.x >= 0 and active_kind != "erase":
-		var preview := _candidate(hover_at)
-		_draw_piece(canvas, preview, 0.55)
-		var highlight := Color("#8ff8d3") if map.placement_error(preview).is_empty() else Color("#ff8396")
-		canvas.draw_rect(Map.piece_rect(preview), highlight, false, 2)
+	if selected_index >= 0:
+		canvas.draw_rect(Map.piece_rect(map.pieces[selected_index]).grow(3), SELECTION_COLOR, false, 3)
+	if hover_at.x >= 0:
+		var hit := _piece_at(hover_at)
+		if active_kind == "erase" and hit >= 0:
+			canvas.draw_rect(Map.piece_rect(map.pieces[hit]).grow(3), ERASE_COLOR, false, 3)
+		elif active_kind != "erase" and (active_kind != "select" or (selected_index >= 0 and hit < 0)):
+			var moving := active_kind == "select"
+			var kind: String = map.pieces[selected_index].kind if moving else active_kind
+			var preview := _candidate(hover_at, kind)
+			_draw_piece(canvas, preview, 0.55)
+			var highlight := Color("#8ff8d3") if map.placement_error(preview, selected_index if moving else -1).is_empty() else ERASE_COLOR
+			canvas.draw_rect(Map.piece_rect(preview), highlight, false, 2)
 	canvas.draw_set_transform(Vector2.ZERO)
 
 
