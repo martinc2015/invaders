@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from stamp_version import MARKER, fingerprint_pack, stamp, version_for
+from stamp_version import MARKER, fingerprint_loader, fingerprint_pack, stamp, version_for
 
 
 class VersionTest(unittest.TestCase):
@@ -44,3 +44,20 @@ class VersionTest(unittest.TestCase):
 
     def test_invalid_pack_path_is_not_used(self):
         self.assertIn('window.invadersMainPack = ""', stamp(MARKER, "1.006", self.now, pack="../old.pck"))
+
+
+    def test_loader_name_is_fingerprinted_and_stamped(self):
+        with TemporaryDirectory() as folder:
+            output = Path(folder)
+            source = output / "index.js"
+            source.write_bytes(b"engine A")
+            old = fingerprint_loader(output, output)
+            source.write_bytes(b"engine B")
+            new = fingerprint_loader(output, output)
+            self.assertNotEqual(old, new)
+            self.assertEqual((output / old).read_bytes(), b"engine A")
+            self.assertEqual((output / new).read_bytes(), b"engine B")
+            self.assertIn(f'window.invadersLoader = "{new}"', stamp(MARKER, "1.047", self.now, loader=new))
+
+    def test_loader_must_be_a_local_fingerprinted_filename(self):
+        self.assertIn('window.invadersLoader = ""', stamp(MARKER, "1.047", self.now, loader="https://elsewhere.invalid/file.js"))

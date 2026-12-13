@@ -35,6 +35,9 @@
     #city-privacy div { padding: .5rem; border: 1px solid #7487b5; border-radius: .4rem; background: #141b33; }
     #city-privacy p { margin: 0 0 .45rem; }
     #city-privacy a { color: #a8ebff; }
+    #load-retry { position: absolute; z-index: 4; top: calc(50% + 3.25rem); left: 50%;
+      transform: translateX(-50%); padding: .65rem 1.2rem; border: 1px solid #7487b5;
+      border-radius: .4rem; background: #192540; color: #eef0ff; font: inherit; cursor: pointer; }
     [hidden] { display: none !important; }
   </style>
   $GODOT_HEAD_INCLUDE
@@ -64,9 +67,9 @@
       </div>
     </details>
     <p id="status" role="status">Cargando Órbita Cero…</p>
+    <button id="load-retry" type="button" hidden>Reintentar</button>
   </main>
 
-  <script src="$GODOT_URL"></script>
   <!-- INVADERS_BUILD_METADATA -->
   <script>
     const stage = document.querySelector("#stage");
@@ -76,6 +79,9 @@
     const editor = document.querySelector("#editor");
     const fullscreen = document.querySelector("#fullscreen");
     const status = document.querySelector("#status");
+    const retryLoad = document.querySelector("#load-retry");
+    const standaloneEditor = location.pathname.endsWith("/editor.html");
+    let openedStandalone = false;
 
     window.invadersSafeViewport = () => {
       const css = getComputedStyle(stage);
@@ -104,7 +110,16 @@
       if (!show) cityPrivacy.open = false;
       if (firstAppearance) {
         status.hidden = true;
-        if (document.activeElement === document.body) play.focus({ preventScroll: true });
+        if (standaloneEditor && !openedStandalone) {
+          openedStandalone = true;
+          // Wait until Godot finishes setting all the menu bounds before calling back into it.
+          queueMicrotask(() => {
+            if (typeof window.invadersEditor === "function") window.invadersEditor();
+            canvas.focus({ preventScroll: true });
+          });
+        } else if (document.activeElement === document.body) {
+          play.focus({ preventScroll: true });
+        }
       }
     };
 
@@ -166,7 +181,7 @@
       }
     };
 
-    window.invadersEditorEnabled = () => new URLSearchParams(location.search).get("editor") === "1";
+    window.invadersEditorEnabled = () => standaloneEditor || new URLSearchParams(location.search).get("editor") === "1";
 
     window.invadersSetEditorBounds = (visible, x, y, width, height) => {
       editor.style.left = (x * 100) + "%";
@@ -408,21 +423,73 @@
       document.addEventListener(gesture, resumeGameAudio, {capture: true, passive: true});
     }
 
-    const engine = new Engine(config);
-    engine.startGame({
-      onProgress(received, total) {
-        if (total > 0 && received < total) {
-          status.textContent = "Cargando Órbita Cero… " + Math.round(received * 100 / total) + "%";
+    function loadScript(url) {
+      return new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        const fail = () => {
+          clearTimeout(timer);
+          script.remove();
+          reject(new Error("No se pudo cargar el archivo del motor."));
+        };
+        const timer = setTimeout(fail, 13500);
+        script.onload = () => {
+          if (typeof window.Engine !== "function") {
+            fail();
+            return;
+          }
+          clearTimeout(timer);
+          resolve();
+        };
+        script.onerror = fail;
+        script.src = url;
+        document.head.append(script);
+      });
+    }
+
+    async function loadEngine() {
+      const fallback = "$GODOT_URL";
+      const primary = window.invadersLoader || fallback;
+      try {
+        await loadScript(primary);
+      } catch (_) {
+        const retry = new URL(fallback, location.href);
+        retry.searchParams.set("retry", Date.now().toString(36));
+        await loadScript(retry.href);
+      }
+    }
+
+    retryLoad.addEventListener("click", () => {
+      const url = new URL(location.href);
+      url.searchParams.set("recarga", Date.now().toString(36));
+      location.replace(url.href);
+    });
+
+    async function boot() {
+      try {
+        await loadEngine();
+        const engine = new window.Engine(config);
+        await engine.startGame({
+          onProgress(received, total) {
+            if (total > 0 && received < total) {
+              status.textContent = "Cargando Órbita Cero… " + Math.round(received * 100 / total) + "%";
+            }
+          }
+        });
+      } catch (error) {
+        status.hidden = false;
+        status.textContent = typeof window.Engine === "function"
+          ? "No se pudo iniciar Órbita Cero. Reintentá o revisá si tu navegador tiene WebGL 2."
+          : "No se pudo descargar el motor de Órbita Cero. Reintentá la carga.";
+        retryLoad.hidden = false;
+        console.warn("No se pudo iniciar Órbita Cero:", error);
+      } finally {
+        for (const [name, original, tracked] of audioConstructors) {
+          if (window[name] === tracked) window[name] = original;
         }
       }
-    }).catch(() => {
-      status.hidden = false;
-      status.textContent = "No se pudo cargar Órbita Cero. Verificá que el navegador tenga WebGL 2 activado.";
-    }).finally(() => {
-      for (const [name, original, tracked] of audioConstructors) {
-        if (window[name] === tracked) window[name] = original;
-      }
-    });
+    }
+
+    boot();
   </script>
 </body>
 </html>

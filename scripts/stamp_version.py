@@ -34,7 +34,7 @@ def count_releases():
     return int(git("rev-list", "--first-parent", "--count", f"{anchor}..HEAD"))
 
 
-def stamp(html, version, now, author="", pack=""):
+def stamp(html, version, now, author="", pack="", loader=""):
     if html.count(MARKER) != 1:
         raise ValueError("Expected one build metadata marker in index.html")
     author = author.strip()
@@ -44,6 +44,7 @@ def stamp(html, version, now, author="", pack=""):
         "invadersPublishedText": local.strftime("%d/%m/%Y - %H:%M hs") + " (Córdoba AR)",
         "invadersCommitLogin": author if re.fullmatch(r"[A-Za-z0-9-]{1,39}", author) else "",
         "invadersMainPack": pack if re.fullmatch(r"index-[a-f0-9]{16}\.pck", pack) else "",
+        "invadersLoader": loader if re.fullmatch(r"index-loader-[a-f0-9]{16}\.js", loader) else "",
     }
     metadata = "".join(f"window.{key} = {json.dumps(value)};" for key, value in values.items())
     return html.replace(MARKER, f"<script>{metadata}</script>")
@@ -52,6 +53,13 @@ def fingerprint_pack(input_dir, output_dir):
     pack = (input_dir / "index.pck").read_bytes()
     name = "index-" + hashlib.sha256(pack).hexdigest()[:16] + ".pck"
     (output_dir / name).write_bytes(pack)
+    return name
+
+
+def fingerprint_loader(input_dir, output_dir):
+    loader = (input_dir / "index.js").read_bytes()
+    name = "index-loader-" + hashlib.sha256(loader).hexdigest()[:16] + ".js"
+    (output_dir / name).write_bytes(loader)
     return name
 
 
@@ -67,8 +75,10 @@ def main():
     version = version_for(count_releases())
     now = datetime.now(CORDOBA)
     pack = fingerprint_pack(args.input.parent, args.output)
-    out = stamp(source, version, now, os.environ.get("INVADERS_COMMIT_LOGIN", ""), pack)
+    loader = fingerprint_loader(args.input.parent, args.output)
+    out = stamp(source, version, now, os.environ.get("INVADERS_COMMIT_LOGIN", ""), pack, loader)
     (args.output / "index.html").write_text(out, encoding="utf-8")
+    (args.output / "editor.html").write_text(out, encoding="utf-8")
     print(f"Órbita Cero {version}, {now.isoformat(timespec='seconds')}")
 
 
