@@ -39,9 +39,9 @@ func _hit_fleet_target(wave: Level) -> void:
 	wave._advance_lasers(1.0 / 60.0)
 
 
-func _pressure_wave(frames_between_kills: int) -> Level:
+func _pressure_wave(frames_between_kills: int, stage: int = 4) -> Level:
 	var wave := Level.new()
-	wave.reset(4)
+	wave.reset(stage)
 	wave.bomb_delay = 90.0
 	wave.raider_arrival = 90.0
 	# On each trial the same positions are shot; only the pace changes.
@@ -114,20 +114,86 @@ func _check_adaptive_final_wave() -> void:
 	_advance(fast, 90)
 	_check(fast.score == 91000 and fast.fleet.size() == 32 and fast.final_wave_pressure == 0.0,
 		"reiniciar limpia la presión; ni el puntaje ni derribar la nave bonus la suben")
+
+
+func _check_adaptive_early_waves() -> void:
+	var previous_boost := 0.0
 	for stage in range(1, 4):
+		var fast := _pressure_wave(25, stage)
+		var steady := _pressure_wave(55, stage)
+		var slow := _pressure_wave(180, stage)
+		_check(fast.score == steady.score and steady.score == slow.score
+			and fast.fleet.size() == steady.fleet.size() and steady.fleet.size() == slow.fleet.size(),
+			"nivel %d: mismos objetivos e idéntico puntaje" % stage)
+		_check(fast.final_wave_pressure > steady.final_wave_pressure and steady.final_wave_pressure > 0.0
+			and slow.final_wave_pressure == 0.0,
+			"nivel %d: ritmo rápido y moderado suben distinto; el lento queda en base" % stage)
+		var boost := fast.fleet_speed() / slow.fleet_speed() - 1.0
+		_check(boost > previous_boost and boost < Level.PRESSURE_FLEET_SPEED - 1.0,
+			"nivel %d: aumento de velocidad moderado y progresivo" % stage)
+		previous_boost = boost
+		for wave in [fast, slow]:
+			wave.bomb_delay = 1.0
+			wave._fleet_fire(0.2)
+		_check(fast.bomb_delay < slow.bomb_delay, "nivel %d: la flota dispara más seguido" % stage)
+		if stage == 1:
+			fast.bomb_delay = 90.0
+			fast.raider_arrival = 0.0
+			_advance(fast, 1)
+			_check(fast.raider.is_empty(), "nivel 1: no aparece la nave especial aun con presión")
+		else:
+			for wave in [fast, slow]:
+				wave.raider.clear()
+				wave.raider_arrival = 1.0
+				wave._move_raider(0.2)
+				wave.raider = {"rect": Rect2(400, 25, 56, 24)}
+				wave.raider_reload = 1.0
+				wave._move_raider(0.2)
+			_check(fast.raider_arrival < slow.raider_arrival and fast.raider_reload < slow.raider_reload,
+				"nivel %d: la nave especial vuelve y dispara más seguido" % stage)
+		var pressure := fast.final_wave_pressure
+		var kill_rate := fast._fleet_kill_rate
+		fast.phase = Level.Phase.RESPAWNING
+		_advance(fast, 30)
+		_check(fast.final_wave_pressure == pressure and fast._fleet_kill_rate == kill_rate,
+			"nivel %d: morir y reaparecer no alteran la medición" % stage)
+		fast.phase = Level.Phase.PLAYING
+		fast.bomb_delay = 90.0
+		fast.raider.clear()
+		fast.raider_arrival = 90.0
+		_advance(fast, 180)
+		_check(fast.final_wave_pressure == pressure and fast._fleet_kill_rate < kill_rate,
+			"nivel %d: bajar el ritmo no reduce la dificultad" % stage)
+		fast.phase = Level.Phase.WON
+		_check(fast.next_stage() and fast.stage == stage + 1
+			and fast.final_wave_pressure == 0.0 and fast._fleet_kill_rate == 0.0,
+			"nivel %d: la siguiente oleada empieza con dificultad base" % stage)
+		fast.final_wave_pressure = 1.0
 		fast.reset(stage)
-		for index in range(9):
-			_hit_fleet_target(fast)
-		_advance(fast, 60)
-		_check(fast.final_wave_pressure == 0.0, "los niveles 1 a 3 siempre conservan su ritmo")
+		_check(fast.final_wave_pressure == 0.0 and fast._fleet_kill_rate == 0.0,
+			"nivel %d: una nueva partida no arrastra dificultad" % stage)
+
+
+func _check_pressure_pause(game: Control) -> void:
+	var level: Level = game.level
+	game._start(1)
+	level.final_wave_pressure = 0.4
+	level._fleet_kill_rate = 1.2
+	game._toggle_pause()
+	game._physics_process(0.5)
+	_check(game.view == game.View.PAUSED and level.final_wave_pressure == 0.4 and level._fleet_kill_rate == 1.2,
+		"la pausa no consume el tiempo activo ni baja la dificultad")
+	game._show(game.View.COVER)
 
 
 func _run() -> void:
 	_check_adaptive_final_wave()
+	_check_adaptive_early_waves()
 	var game: Control = load("res://main.tscn").instantiate()
 	root.add_child(game)
 	await process_frame
 	game.set_physics_process(false)
+	_check_pressure_pause(game)
 	var level: Level = game.level
 	_check(game.levels_menu.visible, "Niveles aparece en la portada")
 	_check(is_equal_approx(game.levels_menu.position.x, game.play.position.x)

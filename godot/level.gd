@@ -24,6 +24,8 @@ const PRESSURE_FLEET_SPEED := 1.15
 const PRESSURE_BOMB_INTERVAL := 0.84
 const PRESSURE_RAIDER_INTERVAL := 0.85
 const PRESSURE_RAIDER_GAP := 0.68
+## Full pressure in the finale, with a gentler ramp in the opening waves.
+const EARLY_PRESSURE_SCALE := [0.45, 0.60, 0.75, 1.0]
 const RAIDER_AWARD := 1000
 const RAIDER_POPUP_TIME := 0.90
 const SHIP_SIZE := Vector2(52, 29)
@@ -147,7 +149,7 @@ func _fleet_columns() -> int:
 func fleet_speed() -> float:
 	var initial_size := 4 * _fleet_columns()
 	var baseline: float = (55.0 + (initial_size - fleet.size()) * 3.2) * FLEET_SPEED[stage - 1]
-	return baseline * lerpf(1.0, PRESSURE_FLEET_SPEED, final_wave_pressure)
+	return baseline * lerpf(1.0, PRESSURE_FLEET_SPEED, final_wave_pressure * EARLY_PRESSURE_SCALE[stage - 1])
 
 
 func fire(interval := LASER_INTERVAL) -> void:
@@ -174,8 +176,7 @@ func step(delta: float, move: float, firing: bool, fire_interval := LASER_INTERV
 			phase = Phase.WON
 		return
 
-	if stage == LAST_STAGE:
-		_fleet_kill_rate *= exp(-delta / PRESSURE_MEMORY)
+	_fleet_kill_rate *= exp(-delta / PRESSURE_MEMORY)
 	ship.position.x = clampf(ship.position.x + move * 445.0 * delta, 20, FIELD.x - SHIP_SIZE.x - 20)
 	immunity = maxf(0, immunity - delta)
 	laser_delay -= delta
@@ -215,7 +216,7 @@ func _move_fleet(delta: float) -> void:
 
 
 func _fleet_fire(delta: float) -> void:
-	bomb_delay -= delta / lerpf(1.0, PRESSURE_BOMB_INTERVAL, final_wave_pressure)
+	bomb_delay -= delta / lerpf(1.0, PRESSURE_BOMB_INTERVAL, final_wave_pressure * EARLY_PRESSURE_SCALE[stage - 1])
 	if bomb_delay > 0.0:
 		return
 	var front := {}
@@ -230,7 +231,7 @@ func _fleet_fire(delta: float) -> void:
 
 func _move_raider(delta: float) -> void:
 	if raider.is_empty():
-		raider_arrival -= delta / lerpf(1.0, PRESSURE_RAIDER_GAP, final_wave_pressure)
+		raider_arrival -= delta / lerpf(1.0, PRESSURE_RAIDER_GAP, final_wave_pressure * EARLY_PRESSURE_SCALE[stage - 1])
 		if raider_arrival > 0.0:
 			return
 		raider_direction = 1.0 if rng.randf() < 0.5 else -1.0
@@ -246,7 +247,7 @@ func _move_raider(delta: float) -> void:
 		if raider_clock > 1.0:
 			_reset_raider()
 		return
-	raider_reload -= delta / lerpf(1.0, PRESSURE_RAIDER_INTERVAL, final_wave_pressure)
+	raider_reload -= delta / lerpf(1.0, PRESSURE_RAIDER_INTERVAL, final_wave_pressure * EARLY_PRESSURE_SCALE[stage - 1])
 	if raider_reload <= 0.0 and box.get_center().x > 45.0 and box.get_center().x < FIELD.x - 45.0:
 		bombs.append(Rect2(box.get_center().x - 4, box.end.y, 8, 15))
 		raider_reload = rng.randf_range(1.25, 1.55) * _bomb_interval_scale()
@@ -305,8 +306,7 @@ func _advance_lasers(delta: float) -> void:
 			raider_destroyed.emit()
 		else:
 			fleet.erase(hit)
-			if stage == LAST_STAGE:
-				_record_fleet_kill()
+			_record_fleet_kill()
 			score += (4 - int(hit.row)) * 10
 			alien_destroyed.emit()
 
