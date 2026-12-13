@@ -293,30 +293,30 @@ func _check_tractor_wave() -> void:
 	var pilot: Dictionary = wave.beam_pilot
 	_check(not pilot.is_empty(), "el primer captor inicia la maniobra")
 	wave._move_tractor(Level.BEAM_WARNING * 0.75)
-	_check(wave.beam_contact == 0.0 and wave.lives == 3, "el aviso no puede capturar")
+	_check(wave.beam_contact == 0.0 and wave.lives == 6, "el aviso no puede capturar")
 	wave.ship.position.x = 20.0
 	wave._move_tractor(Level.BEAM_WARNING * 0.3 + Level.BEAM_HOLD)
-	_check(wave.beam_contact == 0.0 and wave.lives == 3, "salir del cono evita la captura")
+	_check(wave.beam_contact == 0.0 and wave.lives == 6, "salir del cono evita la captura")
 	wave._move_tractor(2.0)
 	_start_tractor_test(wave)
 	_check(wave.beam_pilot != pilot, "los dos captores se turnan")
 	wave.immunity = 0.5
 	wave._move_tractor(Level.BEAM_WARNING + 0.05)
 	wave._move_tractor(Level.BEAM_HOLD + 0.02)
-	_check(wave.phase == Level.Phase.PLAYING and wave.lives == 3, "la inmunidad evita una recaptura")
+	_check(wave.phase == Level.Phase.PLAYING and wave.lives == 6, "la inmunidad evita una recaptura")
 	wave.immunity = 0.0
 	var box: Rect2 = wave.beam_pilot.rect
 	wave.lasers.append(Rect2(box.get_center() - Vector2(3, 0), Vector2(6, 17)))
 	# Isolate targets so the test hits the exact active captain.
 	wave.fleet = [wave.beam_pilot, pilot]
 	wave._advance_lasers(1.0 / 60.0)
-	_check(wave.beam_pilot.is_empty() and wave.fleet.size() == 1 and wave.lives == 3, "derribar el captor apaga el cono")
+	_check(wave.beam_pilot.is_empty() and wave.fleet.size() == 1 and wave.lives == 6, "derribar el captor apaga el cono")
 	_start_tractor_test(wave)
 	wave._move_tractor(Level.BEAM_WARNING + 0.04)
 	wave._move_tractor(Level.BEAM_HOLD)
-	_check(wave.phase == Level.Phase.RESPAWNING and wave.lives == 2 and wave.capture_loss, "la abducción quita exactamente una reserva y activa su animación")
+	_check(wave.phase == Level.Phase.RESPAWNING and wave.lives == 5 and wave.capture_loss, "la abducción quita exactamente una reserva y activa su animación")
 	_advance(wave, 91)
-	_check(wave.phase == Level.Phase.PLAYING and wave.lives == 2 and wave.immunity > 0.0 and wave.beam_pilot.is_empty(),
+	_check(wave.phase == Level.Phase.PLAYING and wave.lives == 5 and wave.immunity > 0.0 and wave.beam_pilot.is_empty(),
 		"después de la abducción reaparece una nave y el rayo queda apagado")
 	wave.lives = 0
 	wave.immunity = 0.0
@@ -369,7 +369,7 @@ func _check_capture_input_and_audio(game: Control) -> void:
 	game.mobile_nudge = 1.0
 	game.mobile_nudge_time = 0.2
 	wave._move_tractor(Level.BEAM_HOLD)
-	_check(wave.capture_loss and wave.lives == 2 and game.audio.capture.playing and not game.audio.tractor.playing,
+	_check(wave.capture_loss and wave.lives == 5 and game.audio.capture.playing and not game.audio.tractor.playing,
 		"abducción pierde una reserva y cambia del rayo al efecto de captura")
 	_check(game.held_keys.is_empty() and game.held_touch.is_empty() and game.held_mouse.is_empty()
 		and game.mobile_nudge == 0.0 and game.mobile_nudge_time == 0.0, "abducción limpia todos los controles")
@@ -486,9 +486,9 @@ func _run() -> void:
 	level.score = 0
 	game._update_hud()
 	_check(game.audio.music.playing and not game.audio.music.stream_paused, "la música de portada sigue al jugar")
-	_check(level.lives == 3 and level.fleet.size() == 28 and level.shields.size() == 57, "primer nivel, tres reservas, 28 naves y tres escudos")
-	_check(_shown_reserves(game) == 3 and game.life_icons.all(func(icon): return icon.texture == game.art.ship_texture),
-		"se ven tres íconos pequeños de la nave del jugador")
+	_check(level.lives == 6 and level.fleet.size() == 28 and level.shields.size() == 57, "primer nivel, seis reservas, 28 naves y tres escudos")
+	_check(_shown_reserves(game) == 6 and game.life_icons.all(func(icon): return icon.texture == game.art.ship_texture),
+		"se ven seis íconos pequeños de la nave del jugador")
 	game._physics_process(1.0 / 60.0)
 	_check(level.lasers.is_empty(), "en escritorio el disparo sigue siendo manual")
 
@@ -537,7 +537,7 @@ func _run() -> void:
 		"Volver al menú aparece debajo de Continuar")
 	game.next.pressed.emit()
 	_check(game.audio.music.playing and not game.audio.music.stream_paused, "continuar reanuda la música")
-	_check(game.view == game.View.LIVE and level.lives == 3, "continuar conserva el estado")
+	_check(game.view == game.View.LIVE and level.lives == 6, "continuar conserva el estado")
 	await _key(KEY_ESCAPE, true)
 	await _key(KEY_ESCAPE, false)
 	_check(game.view == game.View.PAUSED and game.audio.music.stream_paused, "Esc pausa la partida")
@@ -582,12 +582,12 @@ func _run() -> void:
 	for hit in range(3):
 		level.bombs.append(Rect2(691, 340, 8, 15))
 		_advance(level, 30)
-	_check(level.shields.size() == 54 and level.lives == 3 and level.bombs.is_empty(), "tres bombas se consumen en tres segmentos antes de herir")
+	_check(level.shields.size() == 54 and level.lives == 6 and level.bombs.is_empty(), "tres bombas se consumen en tres segmentos antes de herir")
 	level.bombs.append(Rect2(691, 340, 8, 15))
 	_advance(level, 43)
-	_check(level.lives == 2, "una bomba atraviesa la brecha y resta una vida")
+	_check(level.lives == 5, "una bomba atraviesa la brecha y resta una vida")
 	game._update_hud()
-	_check(_shown_reserves(game) == 2, "se oculta una navecita al gastar una reserva")
+	_check(_shown_reserves(game) == 5, "se oculta una navecita al gastar una reserva")
 
 	level.reset()
 	level.fleet[-1].rect.position.x = 889
@@ -603,7 +603,7 @@ func _run() -> void:
 	_check(game.view == game.View.COVER and game.play.visible and not game.hud.visible, "el botón de Game Over vuelve al menú principal")
 	_check(game.audio.music.stream == theme and game.audio.music.playing, "la pista sigue al volver al menú")
 	game.play.pressed.emit()
-	_check(level.lives == 3 and level.shields.size() == 57 and game.view == game.View.LIVE, "Jugar inicia una partida nueva con tres reservas")
+	_check(level.lives == 6 and level.shields.size() == 57 and game.view == game.View.LIVE, "Jugar inicia una partida nueva con seis reservas")
 
 	level.ship.position.x = 352.0
 	level.fleet.clear()
@@ -788,7 +788,7 @@ func _run() -> void:
 	game.levels_menu.pressed.emit()
 	_check(game.level_buttons.all(func(button): return not button.disabled), "al llegar al séptimo, todos los niveles quedan accesibles")
 	game.level_buttons[2].pressed.emit()
-	_check(game.view == game.View.LIVE and level.stage == 3 and level.score == 0 and level.lives == 3,
+	_check(game.view == game.View.LIVE and level.stage == 3 and level.score == 0 and level.lives == 6,
 		"elegir nivel 3 inicia una partida nueva sin restaurar el puntaje ni las reservas viejas")
 	_check(game.highest_unlocked == 7, "jugar un nivel anterior no vuelve a bloquear el séptimo")
 	await _key(KEY_ESCAPE, true)
@@ -803,13 +803,13 @@ func _run() -> void:
 	game.play.grab_focus()
 	await _key(KEY_ENTER, true)
 	await _key(KEY_ENTER, false)
-	_check(game.view == game.View.LIVE and level.stage == 1 and level.lives == 3 and level.fleet.size() == 28
+	_check(game.view == game.View.LIVE and level.stage == 1 and level.lives == 6 and level.fleet.size() == 28
 		and level.shields.size() == 57 and level.score == 0, "volver a jugar empieza desde cero")
 	_check(game.audio.music.stream == theme and game.audio.music.playing, "volver a jugar inicia otra vez la pista adjunta")
 
 	level.bomb_delay = 99
 	var shown := [_shown_reserves(game)]
-	for hit in range(4):
+	for hit in range(7):
 		if hit > 0:
 			for tick in range(177):
 				game._physics_process(1.0 / 60.0)
@@ -818,21 +818,38 @@ func _run() -> void:
 		level.bombs.append(Rect2(level.ship.get_center().x, level.ship.position.y - 12, 8, 15))
 		game._physics_process(1.0 / 60.0)
 		shown.append(_shown_reserves(game))
-	_check(shown == [3, 2, 1, 0, 0], "los iconos bajan de 3 a 0 y nunca se cuenta una reserva negativa")
+	_check(shown == [6, 5, 4, 3, 2, 1, 0, 0], "los iconos bajan de 6 a 0 y nunca se cuenta una reserva negativa")
 	_check(level.phase == Level.Phase.RESPAWNING and game.view == game.View.LIVE, "la última nave también explota antes de Game Over")
 	for tick in range(40):
 		game._physics_process(1.0 / 60.0)
 	_check(game.view == game.View.RESULT and level.lives == 0 and level.defeat == "Te quedaste sin vidas."
-		and game.result_title.text == "GAME OVER" and game.next.text == "Volver al menú", "recién al cuarto impacto aparece Game Over")
+		and game.result_title.text == "GAME OVER" and game.next.text == "Volver al menú", "recién al séptimo impacto aparece Game Over")
 	await _key(KEY_ENTER, true)
 	await _key(KEY_ENTER, false)
 	_check(game.view == game.View.COVER and game.play.visible, "Enter en Game Over vuelve al menú sin reiniciar")
 	_check_respawn(game)
 	_check_mobile(game)
+	await _check_all_reserve_icons_fit(game)
 	game.free()
 	await process_frame
 	print("%d comprobaciones; %d fallos" % [checks, failures])
 	quit(1 if failures else 0)
+
+func _check_all_reserve_icons_fit(game: Control) -> void:
+	for profile in [[false, Vector2(960, 660)], [true, Vector2(960, 1820)], [true, Vector2(1450, 660)]]:
+		game.mobile_web = profile[0]
+		game.size = profile[1]
+		game._start()
+		await process_frame
+		var icons_fit := _shown_reserves(game) == 6
+		var previous_right: float = game.score_label.get_global_rect().end.x
+		for icon in game.life_icons:
+			var box: Rect2 = icon.get_global_rect()
+			icons_fit = icons_fit and box.size.x > 0 and box.position.x >= previous_right
+			previous_right = box.end.x
+		_check(icons_fit and previous_right <= game.pause.get_global_rect().position.x,
+			"seis iconos sin solaparse con el marcador ni con la pausa en %s" % profile[1])
+
 
 func _shown_reserves(game: Control) -> int:
 	return game.life_icons.filter(func(icon): return icon.visible).size()
@@ -853,12 +870,12 @@ func _check_respawn(game: Control) -> void:
 	game._physics_process(dt)
 	var fleet_snapshot: Array = level.fleet.duplicate(true)
 	var shield_snapshot: Array = level.shields.duplicate(true)
-	_check(level.phase == Level.Phase.RESPAWNING and level.death_center == old_pos and level.lives == 2
+	_check(level.phase == Level.Phase.RESPAWNING and level.death_center == old_pos and level.lives == 5
 		and level.bombs.is_empty() and level.lasers.is_empty(), "la nave explota donde recibió el impacto y se limpia la pantalla de proyectiles")
 	for tick in range(30):
 		level.step(dt, 1, true)
 	game._physics_process(dt)
-	_check(_shown_reserves(game) == 2 and not game.panel.visible, "la explosión ocurre sin cartel y queda una navecita menos")
+	_check(_shown_reserves(game) == 5 and not game.panel.visible, "la explosión ocurre sin cartel y queda una navecita menos")
 	_check(level.phase == Level.Phase.RESPAWNING and level.ship.get_center() == old_pos and level.lasers.is_empty(),
 		"no se mueve ni dispara durante la espera aunque tenga pulsados los controles")
 	_check(level.fleet == fleet_snapshot and level.shields == shield_snapshot and level.score == 170,
@@ -873,7 +890,7 @@ func _check_respawn(game: Control) -> void:
 			break
 		game._physics_process(dt)
 	_check(level.phase == Level.Phase.PLAYING and level.ship.position == Level.SHIP_START and level.immunity > 0.0
-		and level.lives == 2, "la nave reaparece protegida en el centro con dos reservas")
+		and level.lives == 5, "la nave reaparece protegida en el centro con cinco reservas")
 	_check(level.fleet == fleet_snapshot and level.shields == shield_snapshot and level.score == 170,
 		"la reaparición no reinicia la misma partida")
 	for tick in range(12):
