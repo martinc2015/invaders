@@ -10,6 +10,8 @@ const ALIEN_COLORS := [Color("#ffae83"), Color("#f48ecb"), Color("#bf9bff"), Col
 const NEBULA_COLORS := [Color("#ffdf81"), Color("#ff9867"), Color("#e3b9ff"), Color("#97ffdf")]
 const CRIMSON_COLORS := [Color("#ffd19b"), Color("#ff9567"), Color("#ff767d"), Color("#ffb0c2")]
 const INDIGO_COLORS := [Color("#fff4a8"), Color("#8cffcd"), Color("#7ee8ff"), Color("#c6c9ff")]
+const ECLIPSE_COLORS := [Color("#d9dfc7"), Color("#b8cdd4"), Color("#d3b8a8"), Color("#a9c4bb"), Color("#bcc0d2")]
+const WHITE_SHIELD := [Color("#65727c"), Color("#d7e0e4"), Color("#ffffff"), Color("#adbfc8")]
 const PURPLE_SHIELD := [Color("#5d3695"), Color("#9c5de6"), Color("#e9c6ff"), Color("#c88aff")]
 const RED_SHIELD := [Color("#902f43"), Color("#d84950"), Color("#ffb09d"), Color("#f37d79")]
 const RAIDER_COLOR := Color("#fff18f")
@@ -51,6 +53,7 @@ var star_glow: GradientTexture2D
 var nebula: GradientTexture2D
 var crimson_sky: GradientTexture2D
 var indigo_sky: GradientTexture2D
+var eclipse_sky: GradientTexture2D
 var nebula_textures: Array[ImageTexture] = []
 var raider_texture: ImageTexture
 var raider_glow: GradientTexture2D
@@ -97,6 +100,7 @@ func _ready() -> void:
 		".ooxgggggggggg", "oxppggpgpgpgpg", "ooxxxxxggggggg", "....ooxxxxxxxx",
 		".......o.c..c.", ".........c..c.",
 	])
+	eclipse_sky = _glow(Color("#18343d"), Color("#080e15"), Vector2(0.78, 0.43))
 	indigo_sky = _glow(Color("#263f74"), Color("#0d152e"), Vector2(0.78, 0.43))
 	crimson_sky = _glow(Color("#783444"), Color("#1a0b1d"), Vector2(0.78, 0.43))
 	nebula = _glow(Color("#63416f"), Color("#170d26"), Vector2(0.78, 0.43))
@@ -161,7 +165,11 @@ func _in_crimson() -> bool:
 
 
 func _in_indigo() -> bool:
-	return not opening and level != null and level.stage >= 4
+	return not opening and level != null and level.stage == 4
+
+
+func _in_eclipse() -> bool:
+	return not opening and level != null and level.stage == 5
 
 
 func _draw() -> void:
@@ -183,7 +191,9 @@ func _draw_cached_space(target: Node2D) -> void:
 
 func _draw_space(target: Node2D, time: float) -> void:
 	var backdrop := sky
-	if _in_indigo():
+	if _in_eclipse():
+		backdrop = eclipse_sky
+	elif _in_indigo():
 		backdrop = indigo_sky
 	elif _in_crimson():
 		backdrop = crimson_sky
@@ -210,6 +220,12 @@ func _draw_planet(target: Node2D, time: float) -> void:
 	var center := screen * (Vector2(0.77, 0.49) if opening else Vector2(0.86, 0.32))
 	center += Vector2(sin(time * 0.24) * 13.0, 0.0)
 	var ring := Vector2(radius * 1.53, radius * 0.36)
+	if _in_eclipse():
+		target.draw_circle(center, radius * 1.04, Color("#31535b"), true, -1.0, true)
+		target.draw_circle(center, radius, Color("#18262c"), true, -1.0, true)
+		target.draw_circle(center + Vector2(-radius * 0.08, radius * 0.04), radius * 0.96, Color("#0b1119"), true, -1.0, true)
+		target.draw_arc(center, radius, -1.38, 0.85, 68, Color("#8ab7bc"), radius * 0.018, true)
+		return
 	if _in_indigo():
 		_draw_ring(target, center, ring, PI, TAU, Color("#7299ca"))
 		target.draw_circle(center, radius, Color("#263f6e"), true, -1.0, true)
@@ -287,9 +303,13 @@ func _draw_arena() -> void:
 	var violet := _in_nebula()
 	var crimson := _in_crimson()
 	var indigo := _in_indigo()
+	var eclipse := _in_eclipse()
 	var alien_colors := ALIEN_COLORS
 	var zone_edge := Color("#53668f")
-	if indigo:
+	if eclipse:
+		alien_colors = ECLIPSE_COLORS
+		zone_edge = Color("#5b7c83")
+	elif indigo:
 		alien_colors = INDIGO_COLORS
 		zone_edge = Color("#899fe0")
 	elif crimson:
@@ -322,7 +342,7 @@ func _draw_arena() -> void:
 		var box: Rect2 = level.raider.rect
 		draw_texture_rect(raider_glow, box.grow_individual(12.0, 8.0, 12.0, 8.0), false)
 		draw_texture_rect(raider_texture, box, false)
-	var shield_colors := PURPLE_SHIELD if indigo else BLUE_SHIELD
+	var shield_colors := WHITE_SHIELD if eclipse else (PURPLE_SHIELD if indigo else BLUE_SHIELD)
 	if crimson:
 		shield_colors = RED_SHIELD
 	elif violet:
@@ -401,7 +421,7 @@ func _draw_raider_award(pos: Vector2, progress: float) -> void:
 
 
 func _draw_burst_particles(burst: Dictionary, pos: Vector2, fade: float) -> void:
-	var palette := CRIMSON_COLORS if _in_crimson() else (NEBULA_COLORS if _in_nebula() else ALIEN_COLORS)
+	var palette := ECLIPSE_COLORS if _in_eclipse() else (CRIMSON_COLORS if _in_crimson() else (NEBULA_COLORS if _in_nebula() else ALIEN_COLORS))
 	var tint: Color = RAIDER_COLOR if burst.get("raider", false) else palette[int(burst.row) % palette.size()]
 	var travel := (1.0 - fade) * 47.0
 	for index in range(12):
