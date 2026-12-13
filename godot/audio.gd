@@ -4,6 +4,8 @@ var sound_on := true
 var laser: AudioStreamPlayer
 var blast: AudioStreamPlayer
 var coin: AudioStreamPlayer
+var tractor: AudioStreamPlayer
+var capture: AudioStreamPlayer
 var music: AudioStreamPlayer
 const MUSIC_DB := -10.0
 const MOBILE_MUSIC_DB := -0.1993080 # 30% more amplitude than the previous -2.478175 dB.
@@ -14,6 +16,10 @@ func _ready() -> void:
 	laser = _player(_sample(false), -8.0)
 	blast = _player(_sample(true), -5.0)
 	coin = _player(_coin_sample(), -10.0)
+	tractor = _player(_beam_sample(false), -8.0)
+	capture = _player(_beam_sample(true), -5.0)
+	tractor.max_polyphony = 1
+	capture.max_polyphony = 1
 	music = _player(GAME_THEME, MUSIC_DB)
 	music.max_polyphony = 1
 
@@ -45,6 +51,52 @@ func explosion() -> void:
 func bonus_coin() -> void:
 	if sound_on:
 		coin.play()
+
+
+func beam_start() -> void:
+	if sound_on:
+		tractor.play()
+
+
+func beam_stop() -> void:
+	tractor.stop()
+
+
+func capture_sound() -> void:
+	if sound_on:
+		capture.play()
+
+
+func sync_beam(active: bool, paused: bool) -> void:
+	for effect in [tractor, capture]:
+		if not sound_on or not (active or paused):
+			effect.stop()
+			effect.stream_paused = false
+		else:
+			effect.stream_paused = paused
+
+
+func _beam_sample(pull: bool) -> AudioStreamWAV:
+	const RATE := 22050
+	var seconds := 0.79 if pull else 2.31
+	var frames := roundi(seconds * RATE)
+	var pcm := PackedByteArray()
+	pcm.resize(frames * 2)
+	var phase := 0.0
+	for i in range(frames):
+		var t := float(i) / RATE
+		var wobble := sin(TAU * (5.7 if pull else 4.4) * t)
+		var pitch := lerpf(775.0, 460.0, t / seconds) + wobble * 145.0 if pull else 1100.0 + wobble * 265.0 + sin(TAU * 1.35 * t) * 87.0
+		phase += TAU * pitch / RATE
+		var gate := 0.67 + 0.33 * pow(0.5 + 0.5 * sin(TAU * (9.6 if pull else 7.3) * t), 2.0)
+		var env := minf(1.0, t * 34.0) * minf(1.0, (seconds - t) * 11.0)
+		var wave := sin(phase) * 0.67 + sin(phase * 2.0) * 0.19 + sin(phase * 3.0) * 0.11
+		pcm.encode_s16(i * 2, int(wave * gate * env * 19000.0))
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = RATE
+	stream.data = pcm
+	return stream
 
 
 func _coin_sample() -> AudioStreamWAV:

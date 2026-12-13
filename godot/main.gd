@@ -117,6 +117,9 @@ func _ready() -> void:
 	level.alien_destroyed.connect(audio.explosion)
 	level.raider_destroyed.connect(audio.bonus_coin)
 	level.player_hit.connect(_on_player_hit)
+	level.beam_opened.connect(audio.beam_start)
+	level.beam_closed.connect(audio.beam_stop)
+	level.ship_captured.connect(audio.capture_sound)
 
 	title = _label("ÓRBITA CERO", 105, WHITE)
 	var title_font := FontVariation.new()
@@ -378,16 +381,16 @@ func _layout() -> void:
 	if view == View.CREDITS:
 		_layout_credits()
 	elif view == View.LEVELS:
-		var selector_top := y * 0.5 - 264.0
-		_place(panel, Rect2(center - 360, selector_top, 720, 528))
+		var selector_top := y * 0.5 - 272.0
+		_place(panel, Rect2(center - 360, selector_top, 720, 544))
 		_place(result_title, Rect2(center - 335, selector_top + 10, 670, 64))
 		_place(result_detail, Rect2(center - 335, selector_top + 70, 670, 33))
 		for index in level_buttons.size():
-			_place(level_buttons[index], Rect2(center - 280, selector_top + 112 + index * 49, 560, 43))
+			_place(level_buttons[index], Rect2(center - 280, selector_top + 109 + index * 47, 560, 41))
 			_place(level_numbers[index], Rect2(20, 0, 44, 43))
 			_place(level_names[index], Rect2(78, 0, 304, 43))
 			_place(level_locks[index], Rect2(400, 0, 138, 43))
-		_place(levels_back, Rect2(center - 100, selector_top + 420, 200, 52))
+		_place(levels_back, Rect2(center - 100, selector_top + 455, 200, 50))
 	_sync_web_play()
 
 
@@ -491,8 +494,8 @@ func _layout_phone_levels(area: Rect2, portrait: bool) -> void:
 	var center := area.get_center().x
 	var panel_w := minf(820.0, area.size.x - 16.0)
 	var row_w := panel_w - 76.0
-	var row_h := minf(88.0 if portrait else 54.0, (area.size.y - 222.0) / 7.0)
-	var panel_h := 170.0 + row_h * 6.0 + 35.0 + row_h
+	var row_h := minf(88.0 if portrait else 54.0, (area.size.y - 223.0) / float(level_buttons.size() + 1))
+	var panel_h := 170.0 + float(level_buttons.size() - 1) * 7.0 + row_h * float(level_buttons.size() + 1)
 	var y := area.get_center().y - panel_h * 0.5
 	var left := center - row_w * 0.5
 	_place(panel, Rect2(center - panel_w * 0.5, y, panel_w, panel_h))
@@ -503,7 +506,7 @@ func _layout_phone_levels(area: Rect2, portrait: bool) -> void:
 		_place(level_numbers[index], Rect2(12.0, 0, 44.0, row_h))
 		_place(level_names[index], Rect2(64.0, 0, row_w - 230.0, row_h))
 		_place(level_locks[index], Rect2(row_w - 154.0, 0, 139.0, row_h))
-	_place(levels_back, Rect2(center - 133.0, y + 125.0 + 6.0 * (row_h + 7.0) + 12.0, 266.0, row_h))
+	_place(levels_back, Rect2(center - 133.0, y + 125.0 + float(level_buttons.size()) * (row_h + 7.0) + 12.0, 266.0, row_h))
 
 
 func _layout_phone_overlay(field: Rect2, portrait: bool) -> void:
@@ -633,6 +636,7 @@ func _update_hud() -> void:
 func _sync_music() -> void:
 	audio.sync_music(view in [View.COVER, View.LIVE, View.STAGE_CLEAR, View.RESULT, View.CREDITS, View.LEVELS],
 		view == View.PAUSED, mobile_web)
+	audio.sync_beam(view == View.LIVE, view == View.PAUSED)
 
 
 func _toggle_audio() -> void:

@@ -11,6 +11,7 @@ const NEBULA_COLORS := [Color("#ffdf81"), Color("#ff9867"), Color("#e3b9ff"), Co
 const CRIMSON_COLORS := [Color("#ffd19b"), Color("#ff9567"), Color("#ff767d"), Color("#ffb0c2")]
 const INDIGO_COLORS := [Color("#fff4a8"), Color("#8cffcd"), Color("#7ee8ff"), Color("#c6c9ff")]
 const ECLIPSE_COLORS := [Color("#d9dfc7"), Color("#b8cdd4"), Color("#d3b8a8"), Color("#a9c4bb"), Color("#bcc0d2")]
+const RIFT_COLORS := [Color("#9ebeff"), Color("#c9a4ff"), Color("#86abff"), Color("#deb0fd"), Color("#9ee0ff"), Color("#b9b2ff")]
 const VERDANT_COLORS := [Color("#a7e5d3"), Color("#c6df98"), Color("#96d2ed"), Color("#a8e9a0"), Color("#cedbae"), Color("#83c3b6")]
 const VERDANT_SHIELD := [Color("#246049"), Color("#50c455"), Color("#beff96"), Color("#83e65d")]
 const WHITE_SHIELD := [Color("#65727c"), Color("#d7e0e4"), Color("#ffffff"), Color("#adbfc8")]
@@ -56,6 +57,7 @@ var nebula: GradientTexture2D
 var crimson_sky: GradientTexture2D
 var indigo_sky: GradientTexture2D
 var eclipse_sky: GradientTexture2D
+var rift_sky: GradientTexture2D
 var verdant_sky: GradientTexture2D
 var nebula_textures: Array[ImageTexture] = []
 var raider_texture: ImageTexture
@@ -103,6 +105,7 @@ func _ready() -> void:
 		".ooxgggggggggg", "oxppggpgpgpgpg", "ooxxxxxggggggg", "....ooxxxxxxxx",
 		".......o.c..c.", ".........c..c.",
 	])
+	rift_sky = _glow(Color("#38326d"), Color("#090d28"), Vector2(0.23, 0.45))
 	verdant_sky = _glow(Color("#174b59"), Color("#071523"), Vector2(0.78, 0.43))
 	eclipse_sky = _glow(Color("#18343d"), Color("#080e15"), Vector2(0.78, 0.43))
 	indigo_sky = _glow(Color("#263f74"), Color("#0d152e"), Vector2(0.78, 0.43))
@@ -189,6 +192,10 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 
 
+func _in_rift() -> bool:
+	return not opening and level != null and level.stage == 7
+
+
 func _in_verdant() -> bool:
 	return not opening and level != null and level.stage == 6
 
@@ -199,7 +206,9 @@ func _draw_cached_space(target: Node2D) -> void:
 
 func _draw_space(target: Node2D, time: float) -> void:
 	var backdrop := sky
-	if _in_verdant():
+	if _in_rift():
+		backdrop = rift_sky
+	elif _in_verdant():
 		backdrop = verdant_sky
 	elif _in_eclipse():
 		backdrop = eclipse_sky
@@ -230,6 +239,18 @@ func _draw_planet(target: Node2D, time: float) -> void:
 	var center := screen * (Vector2(0.77, 0.49) if opening else Vector2(0.86, 0.32))
 	center += Vector2(sin(time * 0.24) * 13.0, 0.0)
 	var ring := Vector2(radius * 1.53, radius * 0.36)
+	if _in_rift():
+		center = screen * Vector2(0.18, 0.29)
+		target.draw_circle(center, radius, Color("#211d49"), true, -1.0, true)
+		target.draw_circle(center + Vector2(radius * 0.20, radius * 0.04), radius * 0.80, Color("#141b3c"), true, -1.0, true)
+		target.draw_arc(center, radius, 1.15, 4.28, 48, Color("#a695ff"), radius * 0.02, true)
+		for index in range(3):
+			var streak := PackedVector2Array()
+			for j in range(25):
+				var t := float(j) / 24.0
+				streak.append(Vector2(screen.x * (0.42 + 0.58 * t), screen.y * (0.08 + 0.19 * t + 0.07 * sin(t * TAU + index * 0.3)) + 13.0 * index))
+			target.draw_polyline(streak, Color(0.36, 0.46, 0.95, 0.28 - 0.06 * index), 3.0, true)
+		return
 	if _in_verdant():
 		target.draw_circle(center, radius, Color("#214e63"), true, -1.0, true)
 		target.draw_circle(center + Vector2(-radius * 0.1, radius * 0.06), radius * 0.88, Color("#173b50"), true, -1.0, true)
@@ -322,9 +343,13 @@ func _draw_arena() -> void:
 	var indigo := _in_indigo()
 	var eclipse := _in_eclipse()
 	var verdant := _in_verdant()
+	var rift := _in_rift()
 	var alien_colors := ALIEN_COLORS
 	var zone_edge := Color("#53668f")
-	if verdant:
+	if rift:
+		alien_colors = RIFT_COLORS
+		zone_edge = Color("#827bde")
+	elif verdant:
 		alien_colors = VERDANT_COLORS
 		zone_edge = Color("#65ac8f")
 	elif eclipse:
@@ -350,13 +375,20 @@ func _draw_arena() -> void:
 		var inward := Vector2(1 if corner.x == 0 else -1, 1 if corner.y == 0 else -1)
 		draw_line(corner, corner + Vector2(inward.x * 21, 0), MINT, 3)
 		draw_line(corner, corner + Vector2(0, inward.y * 21), MINT, 3)
+	if rift:
+		_draw_tractor()
 	for alien in level.fleet:
 		var box: Rect2 = alien.rect
 		var tint: Color = alien_colors[int(alien.row) % alien_colors.size()]
 		if alien.get("diving", false):
 			tint = tint.lerp(Color("#fff3a1"), 0.32 + 0.25 * sin(elapsed * 14.0))
 		var sprite: ImageTexture = nebula_textures[int(alien.row) % 2] if violet else (command_texture if int(alien.row) < 2 else invader_texture)
+		if alien.get("tractor", false):
+			tint = Color("#79cfff")
+			draw_texture_rect(star_glow, box.grow(9.0), false, Color("#719cf080"))
 		draw_texture_rect(sprite, box, false, tint)
+		if alien.get("tractor", false):
+			draw_rect(Rect2(box.get_center() - Vector2(3, 2), Vector2(6, 4)), Color("#a4ffff"))
 		var glint := 0.45 + sin(elapsed * 8 + float(alien.column)) * 0.22
 		draw_rect(Rect2(box.get_center() + Vector2(-3, 5), Vector2(6, 2)), Color(tint, glint))
 	if not level.raider.is_empty():
@@ -379,7 +411,10 @@ func _draw_arena() -> void:
 	for shot in level.bombs:
 		_draw_laser(shot, Color("#ffd279") if crimson else (Color("#ffb66b") if violet else CORAL))
 	if level.phase == Level.Phase.RESPAWNING:
-		_draw_player_blast(level.death_center, level.death_elapsed)
+		if level.capture_loss:
+			_draw_captured_ship()
+		else:
+			_draw_player_blast(level.death_center, level.death_elapsed)
 	elif not level.final_hit and (level.immunity <= 0.0 or fmod(level.immunity * 13, 2) < 1):
 		var tail := Rect2(level.ship.get_center() + Vector2(-18, 6), Vector2(36, 28))
 		draw_texture_rect(star_glow, tail, false, Color(0.64, 0.9, 1.0, 0.92))
@@ -427,6 +462,51 @@ func _draw_burst(burst: Dictionary) -> void:
 		_draw_burst_particles(burst, pos, 1.0 - age / Level.BLAST_TIME)
 	if burst.raider and level.phase != Level.Phase.WON:
 		_draw_raider_award(pos, age / Level.RAIDER_POPUP_TIME)
+
+
+func _draw_tractor() -> void:
+	if level.beam_pilot.is_empty():
+		return
+	var box: Rect2 = level.beam_pilot.rect
+	var end_y := Level.SHIP_START.y + 24.0
+	var base := Vector2(level.beam_goal.x, end_y)
+	var tip := Vector2(box.get_center().x, box.end.y - 2.0)
+	var width := Level.BEAM_HALF_WIDTH
+	if level.beam_age < Level.BEAM_WARNING and not level.capture_loss:
+		draw_line(base - Vector2(width, 0.0), base + Vector2(width, 0.0), Color("#79adff"), 2.5)
+		draw_line(tip, base, Color(0.45, 0.71, 1.0, 0.38), 1.3)
+		return
+	var fade := 1.0 - smoothstep(0.61, Level.CAPTURE_TRAVEL, level.death_elapsed) if level.capture_loss else 1.0
+	if fade <= 0.0:
+		return
+	draw_colored_polygon(PackedVector2Array([tip - Vector2(5, 0), tip + Vector2(5, 0),
+		base + Vector2(width, 0), base - Vector2(width, 0)]), Color(0.19, 0.39, 0.95, 0.19 * fade))
+	var phase := fposmod((level.beam_age + level.death_elapsed) * 9.0, 1.0)
+	for i in range(22):
+		var t := (i + phase) / 22.0
+		var center := tip.lerp(base, t)
+		var w := lerpf(5.0, width, t)
+		var tint := Color("#63e3ff") if i % 3 == 0 else Color("#4664ff")
+		tint.a = fade * (0.67 if i % 3 == 0 else 0.52)
+		draw_polyline(PackedVector2Array([center - Vector2(w, 4), center + Vector2(-w * .70, 0),
+			center + Vector2(w * .70, 0), center + Vector2(w, -4)]), tint, 2.3, true)
+
+
+func _draw_captured_ship() -> void:
+	var t := clampf(level.death_elapsed / Level.CAPTURE_TRAVEL, 0.0, 1.0)
+	if t >= 1.0:
+		return
+	var center := level.death_center.lerp(level.capture_target, smoothstep(0.0, 1.0, t))
+	var radius := level.ship.size * lerpf(1.0, 0.38, t)
+	var points := PackedVector2Array()
+	for i in range(4):
+		var sign_x := 1.0 if i in [1, 2] else -1.0
+		var sign_y := 1.0 if i >= 2 else -1.0
+		points.append(center + (Vector2(sign_x, sign_y) * radius * 0.5).rotated(TAU * t * 1.8))
+	draw_polygon(points, PackedColorArray([Color(0.86, 0.95, 1.0, 1.0 - smoothstep(0.72, 1.0, t))]),
+		PackedVector2Array([Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.DOWN]), ship_texture)
+	if t > 0.65:
+		draw_circle(level.capture_target, (1.0 - t) * 38.0, Color(0.50, 0.78, 1.0, 0.45 * (1.0 - t)), false, 2.0, true)
 
 
 func _draw_raider_award(pos: Vector2, progress: float) -> void:

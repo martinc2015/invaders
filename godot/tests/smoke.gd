@@ -274,16 +274,82 @@ func _check_fifth_wave() -> void:
 	_check(wave.phase == Level.Phase.WON, "si el último es un picador, también termina el nivel")
 
 
+func _start_tractor_test(wave: Level) -> void:
+	wave.beam_timer = 0.0
+	wave._move_tractor(0.0)
+
+
+func _check_tractor_wave() -> void:
+	var wave := Level.new()
+	wave.reset(7)
+	_check(wave.fleet.size() == 60 and wave.shields.is_empty(), "séptimo con 60 naves y sin escudo")
+	var captors := wave.fleet.filter(func(a): return a.get("tractor", false))
+	_check(captors.size() == 2, "hay exactamente dos captores")
+	wave.dive_timer = 0.0
+	wave._move_divers(0.01)
+	_check(wave.fleet.filter(func(a): return a.get("diving", false)).size() == 2, "en el séptimo bajan en parejas escalonadas")
+	wave._move_divers(3.8)
+	_start_tractor_test(wave)
+	var pilot: Dictionary = wave.beam_pilot
+	_check(not pilot.is_empty(), "el primer captor inicia la maniobra")
+	wave._move_tractor(Level.BEAM_WARNING * 0.75)
+	_check(wave.beam_contact == 0.0 and wave.lives == 3, "el aviso no puede capturar")
+	wave.ship.position.x = 20.0
+	wave._move_tractor(Level.BEAM_WARNING * 0.3 + Level.BEAM_HOLD)
+	_check(wave.beam_contact == 0.0 and wave.lives == 3, "salir del cono evita la captura")
+	wave._move_tractor(2.0)
+	_start_tractor_test(wave)
+	_check(wave.beam_pilot != pilot, "los dos captores se turnan")
+	wave.immunity = 0.5
+	wave._move_tractor(Level.BEAM_WARNING + 0.05)
+	wave._move_tractor(Level.BEAM_HOLD + 0.02)
+	_check(wave.phase == Level.Phase.PLAYING and wave.lives == 3, "la inmunidad evita una recaptura")
+	wave.immunity = 0.0
+	var box: Rect2 = wave.beam_pilot.rect
+	wave.lasers.append(Rect2(box.get_center() - Vector2(3, 0), Vector2(6, 17)))
+	# Isolate targets so the test hits the exact active captain.
+	wave.fleet = [wave.beam_pilot, pilot]
+	wave._advance_lasers(1.0 / 60.0)
+	_check(wave.beam_pilot.is_empty() and wave.fleet.size() == 1 and wave.lives == 3, "derribar el captor apaga el cono")
+	_start_tractor_test(wave)
+	wave._move_tractor(Level.BEAM_WARNING + 0.04)
+	wave._move_tractor(Level.BEAM_HOLD)
+	_check(wave.phase == Level.Phase.RESPAWNING and wave.lives == 2 and wave.capture_loss, "la abducción quita exactamente una reserva y activa su animación")
+	_advance(wave, 91)
+	_check(wave.phase == Level.Phase.PLAYING and wave.lives == 2 and wave.immunity > 0.0 and wave.beam_pilot.is_empty(),
+		"después de la abducción reaparece una nave y el rayo queda apagado")
+	wave.lives = 0
+	wave.immunity = 0.0
+	_start_tractor_test(wave)
+	wave._move_tractor(Level.BEAM_WARNING + Level.BEAM_HOLD + 0.01)
+	_advance(wave, 51)
+	_check(wave.phase == Level.Phase.LOST and wave.lives == 0 and wave.defeat.contains("última nave"), "la última abducción provoca Game Over")
+	wave.reset(6)
+	_check(wave.beam_pilot.is_empty() and not wave.capture_loss and wave.shields.size() > 0, "reiniciar en otro nivel limpia captura y recupera la disposición de ese nivel")
+
+
 func _run() -> void:
 	_check_adaptive_final_wave()
 	_check_adaptive_early_waves()
 	_check_pressure_sustain()
 	_check_fifth_wave()
+	_check_tractor_wave()
 	var game: Control = load("res://main.tscn").instantiate()
 	root.add_child(game)
 	await process_frame
 	game.set_physics_process(false)
 	_check_pressure_pause(game)
+	game.audio.beam_start()
+	_check(game.audio.tractor.playing, "el efecto sintetizado empieza con el aviso")
+	game.audio.sync_beam(false, true)
+	_check(game.audio.tractor.stream_paused, "pausar silencia el rayo")
+	game.audio.sync_beam(true, false)
+	game.audio.beam_stop()
+	_check(not game.audio.tractor.playing, "el sonido de rayo se corta al cancelar")
+	game.audio.sound_on = false
+	game.audio.capture_sound()
+	_check(not game.audio.capture.playing, "la captura respeta el botón de sonido")
+	game.audio.sound_on = true
 	var level: Level = game.level
 	_check(game.levels_menu.visible, "Niveles aparece en la portada")
 	_check(is_equal_approx(game.levels_menu.position.x, game.play.position.x)
@@ -310,7 +376,7 @@ func _run() -> void:
 		columns_align = columns_align and number.get_global_rect().position.x == game.level_numbers[0].get_global_rect().position.x
 		columns_align = columns_align and name.get_global_rect().position.x == game.level_names[0].get_global_rect().position.x
 		columns_align = columns_align and number.text == str(index + 1) and name.horizontal_alignment == HORIZONTAL_ALIGNMENT_LEFT
-	_check(columns_align, "los cinco números y nombres arrancan en dos columnas fijas")
+	_check(columns_align, "los siete números y nombres arrancan en dos columnas fijas")
 	_check(not game.level_locks[0].visible and game.level_locks[1].visible
 		and game.level_names[1].mouse_filter == Control.MOUSE_FILTER_IGNORE, "bloqueado queda a la derecha sin interferir con el botón")
 	game._start_selected(2)
@@ -606,14 +672,23 @@ func _run() -> void:
 	level.fire()
 	_advance(level, 52)
 	game._physics_process(1.0 / 60.0)
-	_check(game.view == game.View.CREDITS and level.stage == 6 and game.credits_background.visible
+	_check(game.view == game.View.STAGE_CLEAR and level.stage == 6 and game.highest_unlocked == 6,
+		"el séptimo queda bloqueado hasta la transición")
+	game._physics_process(game.STAGE_CLEAR_TIME + 0.1)
+	_check(level.stage == 7 and game.highest_unlocked == 7 and game.art._in_rift(), "entrar al séptimo lo desbloquea")
+	level.fleet = [{"rect": Rect2(418, 312, 49, 30), "row": 0, "column": 0}]
+	level.laser_delay = 0.0
+	level.fire()
+	_advance(level, 52)
+	game._physics_process(1.0 / 60.0)
+	_check(game.view == game.View.CREDITS and level.stage == 7 and game.credits_background.visible
 		and game.credits_background.color == Color.BLACK and not game.next.visible,
-		"ganar el nivel 6 abre directamente un único texto sobre negro")
+		"ganar el nivel 7 abre directamente un único texto sobre negro")
 	_check(game.credit_lines.size() == 7 and game.credit_lines[0].text == "LA BATALLA HA TERMINADO"
 		and game.credit_lines[1].text == "La galaxia está a salvo... por ahora."
 		and game.credit_lines[2].text == "Miles de invasores fueron derrotados y, contra todo pronóstico, sobreviviste.",
 		"el principio del texto conserva el relato en su orden")
-	_check(game.credit_lines[3].text == "Completaste los 6 niveles"
+	_check(game.credit_lines[3].text == "Completaste los 7 niveles"
 		and game.credit_lines[4].text == ("Puntuación final: %06d" % level.score)
 		and game.credit_lines[5].text == "Que la fuerza y los FPS te acompañen."
 		and game.credit_lines[6].text.contains("no sos tan manco y ganaste!"),
@@ -639,11 +714,11 @@ func _run() -> void:
 		and not game.credits_background.visible and not game.next.visible,
 		"al terminar los créditos vuelve automáticamente al menú sin mostrar OK")
 	game.levels_menu.pressed.emit()
-	_check(game.level_buttons.all(func(button): return not button.disabled), "al llegar al quinto, todos los niveles quedan accesibles")
+	_check(game.level_buttons.all(func(button): return not button.disabled), "al llegar al séptimo, todos los niveles quedan accesibles")
 	game.level_buttons[2].pressed.emit()
 	_check(game.view == game.View.LIVE and level.stage == 3 and level.score == 0 and level.lives == 3,
 		"elegir nivel 3 inicia una partida nueva sin restaurar el puntaje ni las reservas viejas")
-	_check(game.highest_unlocked == 6, "jugar un nivel anterior no vuelve a bloquear el sexto")
+	_check(game.highest_unlocked == 7, "jugar un nivel anterior no vuelve a bloquear el séptimo")
 	await _key(KEY_ESCAPE, true)
 	await _key(KEY_ESCAPE, false)
 	await _key(KEY_DOWN, true)
@@ -651,7 +726,7 @@ func _run() -> void:
 	_check(game.get_viewport().gui_get_focus_owner() == game.pause_return, "las flechas enfocan Volver al menú")
 	await _key(KEY_ENTER, true)
 	await _key(KEY_ENTER, false)
-	_check(game.view == game.View.COVER and game.highest_unlocked == 6 and not game.pause_return.visible,
+	_check(game.view == game.View.COVER and game.highest_unlocked == 7 and not game.pause_return.visible,
 		"Volver al menú desde pausa conserva los niveles desbloqueados")
 	game.play.grab_focus()
 	await _key(KEY_ENTER, true)
