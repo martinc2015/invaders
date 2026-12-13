@@ -33,7 +33,82 @@ func _advance(level: Level, frames: int) -> void:
 		level.step(1.0 / 60.0, 0.0, false)
 
 
+func _hit_fleet_target(wave: Level) -> void:
+	var box: Rect2 = wave.fleet[0].rect
+	wave.lasers.append(Rect2(box.get_center() - Vector2(3, 0), Vector2(6, 17)))
+	wave._advance_lasers(1.0 / 60.0)
+
+
+func _check_adaptive_final_wave() -> void:
+	var fast := Level.new()
+	var slow := Level.new()
+	fast.reset(4)
+	slow.reset(4)
+	fast.score = 90000
+	var bonus_box := Rect2(20, 25, 56, 24)
+	fast.raider = {"rect": bonus_box, "raider": true, "row": 0}
+	fast.lasers.append(Rect2(Vector2(40, 35), Vector2(6, 17)))
+	fast._advance_lasers(1.0 / 60.0)
+	_check(fast.score == 91000 and fast.fleet.size() == 32 and not fast.final_wave_pressure,
+		"puntaje alto y derribo de nave bonus no activan la presión del nivel 4")
+	fast.bomb_delay = 90.0
+	fast.raider_arrival = 90.0
+	slow.bomb_delay = 90.0
+	slow.raider_arrival = 90.0
+	for index in range(8):
+		if index > 0:
+			_advance(fast, 59)
+			_advance(slow, 66)
+		if index == 7:
+			_check(not fast.final_wave_pressure, "siete derribos rápidos no alcanzan para activar la presión")
+		_hit_fleet_target(fast)
+		_hit_fleet_target(slow)
+	_check(fast.fleet.size() == 24 and slow.fleet.size() == 24 and fast.final_wave_pressure
+		and not slow.final_wave_pressure, "ocho derribos en 7,5 s activan solo el ritmo rápido")
+	_check(is_equal_approx(fast.fleet_speed(), slow.fleet_speed() * 1.15),
+		"la formación acelerada se mueve 15% más rápido que la misma formación normal")
+	for touch in [false, true]:
+		fast.touch_mode = touch
+		slow.touch_mode = touch
+		fast.rng.seed = 44
+		slow.rng.seed = 44
+		fast.bomb_delay = 0.0
+		slow.bomb_delay = 0.0
+		fast._fleet_fire(0.0)
+		slow._fleet_fire(0.0)
+		_check(is_equal_approx(fast.bomb_delay, slow.bomb_delay * 0.84),
+			"la flota dispara más seguido conservando el ajuste por dispositivo")
+	fast.rng.seed = 44
+	slow.rng.seed = 44
+	fast._reset_raider()
+	slow._reset_raider()
+	_check(is_equal_approx(fast.raider_arrival, slow.raider_arrival * 0.68),
+		"el siguiente cruce llega antes sin duplicar la nave bonus")
+	fast.rng.seed = 44
+	slow.rng.seed = 44
+	for wave in [fast, slow]:
+		wave.raider = {"rect": Rect2(400, 25, 56, 24)}
+		wave.raider_reload = 0.0
+		var before: int = wave.bombs.size()
+		wave._move_raider(0.0)
+		_check(wave.bombs.size() == before + 1, "la nave superior dispara un proyectil por turno")
+	_check(is_equal_approx(fast.raider_reload, slow.raider_reload * 0.85),
+		"la nave superior también dispara más seguido con presión")
+	fast.phase = Level.Phase.RESPAWNING
+	_advance(fast, 90)
+	_check(fast.final_wave_pressure, "el ritmo no se reinicia al perder una vida")
+	fast.reset(4)
+	_check(not fast.final_wave_pressure and fast.fleet.size() == 32,
+		"empezar una partida nueva recupera el ritmo normal")
+	for stage in range(1, 4):
+		fast.reset(stage)
+		for index in range(9):
+			_hit_fleet_target(fast)
+		_check(not fast.final_wave_pressure, "los niveles 1 a 3 siempre conservan su ritmo")
+
+
 func _run() -> void:
+	_check_adaptive_final_wave()
 	var game: Control = load("res://main.tscn").instantiate()
 	root.add_child(game)
 	await process_frame

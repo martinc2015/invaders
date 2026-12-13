@@ -15,6 +15,13 @@ const FLEET_SPEED := [1.0, 1.18, 1.33, 1.43]
 const FIRST_BOMB_DELAY := [1.2, 1.0, 0.88, 0.82]
 const BOMB_CADENCE := [Vector2(1.0, 1.27), Vector2(0.80, 1.04), Vector2(0.72, 0.92), Vector2(0.67, 0.87)]
 const BLAST_TIME := 0.32
+# A rolling streak measures actual fleet kills, not points (or the bonus ship).
+const PRESSURE_KILLS := 8
+const PRESSURE_WINDOW := 7.5
+const PRESSURE_FLEET_SPEED := 1.15
+const PRESSURE_BOMB_INTERVAL := 0.84
+const PRESSURE_RAIDER_INTERVAL := 0.85
+const PRESSURE_RAIDER_GAP := 0.68
 const RAIDER_AWARD := 1000
 const RAIDER_POPUP_TIME := 0.90
 const SHIP_SIZE := Vector2(52, 29)
@@ -54,6 +61,9 @@ var death_center := Vector2.ZERO
 var death_elapsed := 0.0
 var final_hit := false
 var rng := RandomNumberGenerator.new()
+var final_wave_pressure := false
+var _wave_play_time := 0.0
+var _fleet_kill_times: Array[float] = []
 
 
 func reset(start_stage: int = 1) -> void:
@@ -73,6 +83,9 @@ func next_stage() -> bool:
 
 func _load_wave() -> void:
 	phase = Phase.PLAYING
+	final_wave_pressure = false
+	_wave_play_time = 0.0
+	_fleet_kill_times.clear()
 	raider.clear()
 	raider_arrival = _next_raider_delay(true) if stage > 1 else 0.0
 	raider_reload = 0.0
@@ -133,7 +146,8 @@ func _fleet_columns() -> int:
 
 func fleet_speed() -> float:
 	var initial_size := 4 * _fleet_columns()
-	return (55.0 + (initial_size - fleet.size()) * 3.2) * FLEET_SPEED[stage - 1]
+	var pressure_scale := PRESSURE_FLEET_SPEED if final_wave_pressure else 1.0
+	return (55.0 + (initial_size - fleet.size()) * 3.2) * FLEET_SPEED[stage - 1] * pressure_scale
 
 
 func fire(interval := LASER_INTERVAL) -> void:
@@ -160,6 +174,8 @@ func step(delta: float, move: float, firing: bool, fire_interval := LASER_INTERV
 			phase = Phase.WON
 		return
 
+	if stage == LAST_STAGE and not final_wave_pressure:
+		_wave_play_time += delta
 	ship.position.x = clampf(ship.position.x + move * 445.0 * delta, 20, FIELD.x - SHIP_SIZE.x - 20)
 	immunity = maxf(0, immunity - delta)
 	laser_delay -= delta
@@ -210,6 +226,8 @@ func _fleet_fire(delta: float) -> void:
 	bombs.append(Rect2(source.get_center().x - 4, source.end.y, 8, 15))
 	var cadence: Vector2 = BOMB_CADENCE[stage - 1]
 	bomb_delay = rng.randf_range(cadence.x, cadence.y) * _bomb_interval_scale()
+	if final_wave_pressure:
+		bomb_delay *= PRESSURE_BOMB_INTERVAL
 
 
 func _move_raider(delta: float) -> void:
@@ -219,7 +237,7 @@ func _move_raider(delta: float) -> void:
 			return
 		raider_direction = 1.0 if rng.randf() < 0.5 else -1.0
 		raider_clock = 0.0
-		raider_reload = 0.62
+		raider_reload = 0.62 * (PRESSURE_RAIDER_INTERVAL if final_wave_pressure else 1.0)
 		raider = {"rect": Rect2(-60 if raider_direction > 0.0 else FIELD.x, 21, 56, 24), "raider": true, "row": 0}
 	var box: Rect2 = raider.rect
 	raider_clock += delta
@@ -234,6 +252,8 @@ func _move_raider(delta: float) -> void:
 	if raider_reload <= 0.0 and box.get_center().x > 45.0 and box.get_center().x < FIELD.x - 45.0:
 		bombs.append(Rect2(box.get_center().x - 4, box.end.y, 8, 15))
 		raider_reload = rng.randf_range(1.25, 1.55) * _bomb_interval_scale()
+		if final_wave_pressure:
+			raider_reload *= PRESSURE_RAIDER_INTERVAL
 
 
 func _reset_raider() -> void:
@@ -243,7 +263,8 @@ func _reset_raider() -> void:
 
 func _next_raider_delay(initial: bool) -> float:
 	if stage == 4:
-		return rng.randf_range(3.2, 6.0) if initial else rng.randf_range(6.8, 10.9)
+		var delay := rng.randf_range(3.2, 6.0) if initial else rng.randf_range(6.8, 10.9)
+		return delay * (PRESSURE_RAIDER_GAP if final_wave_pressure else 1.0)
 	return rng.randf_range(4.0, 8.0) if initial else rng.randf_range(9.0, 15.0)
 
 
@@ -289,8 +310,28 @@ func _advance_lasers(delta: float) -> void:
 			raider_destroyed.emit()
 		else:
 			fleet.erase(hit)
+			_record_fleet_kill()
 			score += (4 - int(hit.row)) * 10
 			alien_destroyed.emit()
+
+
+func _record_fleet_kill() -> void:
+	if stage != LAST_STAGE or final_wave_pressure or fleet.is_empty():
+		return
+	while not _fleet_kill_times.is_empty() and _wave_play_time - _fleet_kill_times[0] > PRESSURE_WINDOW:
+		_fleet_kill_times.pop_front()
+	_fleet_kill_times.append(_wave_play_time)
+	if _fleet_kill_times.size() < PRESSURE_KILLS:
+		return
+	# Raise pressure once per run. Shorten pending timers without spawning a
+	# burst of hazards on the exact frame of the qualifying hit.
+	final_wave_pressure = true
+	_fleet_kill_times.clear()
+	bomb_delay *= PRESSURE_BOMB_INTERVAL
+	if raider.is_empty():
+		raider_arrival *= PRESSURE_RAIDER_GAP
+	else:
+		raider_reload *= PRESSURE_RAIDER_INTERVAL
 
 
 func _advance_bombs(delta: float) -> void:
