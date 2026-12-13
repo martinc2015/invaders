@@ -155,6 +155,8 @@ func _process(delta: float) -> void:
 	elapsed += delta
 	if reuse_space:
 		var stage := 0 if opening or level == null else level.stage
+		if stage != 0 and level.custom_map:
+			stage = level.custom_background
 		if screen != cached_space_size or opening != cached_space_opening or stage != cached_space_stage:
 			cached_space_size = screen
 			cached_space_opening = opening
@@ -204,42 +206,53 @@ func _draw_cached_space(target: Node2D) -> void:
 	_draw_space(target, 0.0)
 
 
-func _draw_space(target: Node2D, time: float) -> void:
+func _draw_space(target: CanvasItem, time: float) -> void:
+	var theme := 1 if opening or level == null else level.stage
+	if not opening and level != null and level.custom_map:
+		theme = level.custom_background
+	_draw_themed_space(target, screen, time, theme, opening)
+
+
+func draw_map_space(target: CanvasItem, area: Vector2, theme: int) -> void:
+	_draw_themed_space(target, area, 0.0, theme, false)
+
+
+func _draw_themed_space(target: CanvasItem, area: Vector2, time: float, theme: int, cover: bool) -> void:
 	var backdrop := sky
-	if _in_rift():
+	if theme == 7:
 		backdrop = rift_sky
-	elif _in_verdant():
+	elif theme == 6:
 		backdrop = verdant_sky
-	elif _in_eclipse():
+	elif theme == 5:
 		backdrop = eclipse_sky
-	elif _in_indigo():
+	elif theme == 4:
 		backdrop = indigo_sky
-	elif _in_crimson():
+	elif theme == 3:
 		backdrop = crimson_sky
-	elif _in_nebula():
+	elif theme == 2:
 		backdrop = nebula
-	target.draw_texture_rect(backdrop, Rect2(Vector2.ZERO, screen), false)
-	_draw_stars(target, time)
-	_draw_planet(target, time)
+	target.draw_texture_rect(backdrop, Rect2(Vector2.ZERO, area), false)
+	_draw_stars(target, area, time)
+	_draw_planet(target, area, time, theme, cover)
 
 
-func _draw_stars(target: Node2D, time: float) -> void:
+func _draw_stars(target: CanvasItem, area: Vector2, time: float) -> void:
 	for star in stars:
 		var depth := star.z + 1.0
-		var x := fposmod(star.x * screen.x + time * depth * depth * 2.4, screen.x)
-		var y := fposmod(star.y * screen.y + time * depth * 1.6, screen.y)
+		var x := fposmod(star.x * area.x + time * depth * depth * 2.4, area.x)
+		var y := fposmod(star.y * area.y + time * depth * 1.6, area.y)
 		var tint := Color(0.62, 0.71, 1.0, 0.16 + depth * 0.17)
 		target.draw_circle(Vector2(x, y), depth * 0.52, tint)
 		if depth == 3.0:
 			target.draw_line(Vector2(x - 3, y), Vector2(x + 3, y), Color(0.55, 0.75, 1, 0.38), 1)
 
 
-func _draw_planet(target: Node2D, time: float) -> void:
-	var radius := minf(screen.x, screen.y) * (0.34 if opening else 0.26)
-	var center := screen * (Vector2(0.77, 0.49) if opening else Vector2(0.86, 0.32))
+func _draw_planet(target: CanvasItem, area: Vector2, time: float, theme: int, cover: bool) -> void:
+	var radius := minf(area.x, area.y) * (0.34 if cover else 0.26)
+	var center := area * (Vector2(0.77, 0.49) if cover else Vector2(0.86, 0.32))
 	center += Vector2(sin(time * 0.24) * 13.0, 0.0)
 	var ring := Vector2(radius * 1.53, radius * 0.36)
-	if _in_rift():
+	if theme == 7:
 		center = screen * Vector2(0.18, 0.29)
 		target.draw_circle(center, radius, Color("#211d49"), true, -1.0, true)
 		target.draw_circle(center + Vector2(radius * 0.20, radius * 0.04), radius * 0.80, Color("#141b3c"), true, -1.0, true)
@@ -248,37 +261,37 @@ func _draw_planet(target: Node2D, time: float) -> void:
 			var streak := PackedVector2Array()
 			for j in range(25):
 				var t := float(j) / 24.0
-				streak.append(Vector2(screen.x * (0.42 + 0.58 * t), screen.y * (0.08 + 0.19 * t + 0.07 * sin(t * TAU + index * 0.3)) + 13.0 * index))
+				streak.append(Vector2(area.x * (0.42 + 0.58 * t), area.y * (0.08 + 0.19 * t + 0.07 * sin(t * TAU + index * 0.3)) + 13.0 * index))
 			target.draw_polyline(streak, Color(0.36, 0.46, 0.95, 0.28 - 0.06 * index), 3.0, true)
 		return
-	if _in_verdant():
+	if theme == 6:
 		target.draw_circle(center, radius, Color("#214e63"), true, -1.0, true)
 		target.draw_circle(center + Vector2(-radius * 0.1, radius * 0.06), radius * 0.88, Color("#173b50"), true, -1.0, true)
 		for patch in [Vector3(-0.45, -0.25, 0.20), Vector3(0.2, 0.1, 0.25), Vector3(-0.28, 0.45, 0.15)]:
 			target.draw_circle(center + Vector2(patch.x, patch.y) * radius, patch.z * radius, Color("#3e8667"), true, -1.0, true)
 		target.draw_arc(center, radius, -2.5, 0.4, 68, Color("#79c6b2"), radius * 0.018, true)
 		return
-	if _in_eclipse():
+	if theme == 5:
 		target.draw_circle(center, radius * 1.04, Color("#31535b"), true, -1.0, true)
 		target.draw_circle(center, radius, Color("#18262c"), true, -1.0, true)
 		target.draw_circle(center + Vector2(-radius * 0.08, radius * 0.04), radius * 0.96, Color("#0b1119"), true, -1.0, true)
 		target.draw_arc(center, radius, -1.38, 0.85, 68, Color("#8ab7bc"), radius * 0.018, true)
 		return
-	if _in_indigo():
+	if theme == 4:
 		_draw_ring(target, center, ring, PI, TAU, Color("#7299ca"))
 		target.draw_circle(center, radius, Color("#263f6e"), true, -1.0, true)
 		target.draw_circle(center + Vector2(-radius * 0.16, radius * 0.08), radius * 0.83, Color("#172343"), true, -1.0, true)
 		target.draw_arc(center, radius, -2.58, 0.21, 68, Color("#96d8ff"), radius * 0.025, true)
 		_draw_ring(target, center, ring, 0, PI, Color("#a8b4f8"))
 		return
-	if _in_crimson():
+	if theme == 3:
 		_draw_ring(target, center, ring, PI, TAU, Color("#c96172"))
 		target.draw_circle(center, radius, Color("#703240"), true, -1.0, true)
 		target.draw_circle(center + Vector2(-radius * 0.15, radius * 0.10), radius * 0.83, Color("#411e35"), true, -1.0, true)
 		target.draw_arc(center, radius, -2.58, 0.21, 68, Color("#ffaa88"), radius * 0.025, true)
 		_draw_ring(target, center, ring, 0, PI, Color("#f9838f"))
 		return
-	if _in_nebula():
+	if theme == 2:
 		_draw_ring(target, center, ring, PI, TAU, Color("#b379c6"))
 		target.draw_circle(center, radius, Color("#56305d"), true, -1.0, true)
 		target.draw_circle(center + Vector2(-radius * 0.16, radius * 0.08), radius * 0.83, Color("#321b48"), true, -1.0, true)
@@ -295,7 +308,7 @@ func _draw_planet(target: Node2D, time: float) -> void:
 	_draw_ring(target, center, ring, 0, PI, Color("#758fbd"))
 
 
-func _draw_ring(target: Node2D, center: Vector2, ring: Vector2, start: float, stop: float, color: Color) -> void:
+func _draw_ring(target: CanvasItem, center: Vector2, ring: Vector2, start: float, stop: float, color: Color) -> void:
 	for offset in [0.0, 6.0, 11.0]:
 		var points := PackedVector2Array()
 		for index in range(49):
@@ -335,6 +348,59 @@ func _draw_craft(texture: ImageTexture, center: Vector2, extent: Vector2, tint: 
 	draw_texture_rect(star_glow, Rect2(-extent, extent * 2.0), false, Color(tint, aura))
 	draw_texture_rect(texture, Rect2(-extent * 0.5, extent), false, tint)
 	draw_set_transform(Vector2.ZERO)
+
+
+func map_texture(kind: String) -> ImageTexture:
+	match kind:
+		"nebula_a": return nebula_textures[0]
+		"nebula_b": return nebula_textures[1]
+		"comando", "tractor", "dive5", "dive6", "dive7": return command_texture
+		"upper": return raider_texture
+		_: return invader_texture
+
+
+func map_shield(index: int) -> Array:
+	return [WHITE_SHIELD, BLUE_SHIELD, GREEN_SHIELD, RED_SHIELD, PURPLE_SHIELD, VERDANT_SHIELD][index]
+
+
+func _map_palette(theme: int) -> Array:
+	return [ALIEN_COLORS, NEBULA_COLORS, CRIMSON_COLORS, INDIGO_COLORS, ECLIPSE_COLORS, VERDANT_COLORS, RIFT_COLORS][theme - 1]
+
+
+func map_tint(kind: String, theme := 0) -> Color:
+	if theme != 0 and kind not in ["tractor", "upper"]:
+		var colors := _map_palette(theme)
+		var index := ["comando", "nebula_a", "nebula_b", "invasor", "dive5", "dive6", "dive7"].find(kind)
+		return colors[posmod(index, colors.size())]
+	match kind:
+		"tractor": return Color("#79cfff")
+		"comando": return ALIEN_COLORS[0]
+		"nebula_a": return NEBULA_COLORS[2]
+		"nebula_b": return NEBULA_COLORS[3]
+		"dive5": return ECLIPSE_COLORS[2]
+		"dive6": return VERDANT_COLORS[1]
+		"dive7": return RIFT_COLORS[1]
+		"upper": return Color.WHITE
+		_: return ALIEN_COLORS[3]
+
+
+func map_icon(kind: String) -> ImageTexture:
+	if kind == "erase":
+		return null
+	if kind == "shield":
+		var shield := Image.create(7, 4, false, Image.FORMAT_RGBA8)
+		for row in Level.SHIELD_PATTERN.size():
+			for column in 7:
+				if Level.SHIELD_PATTERN[row][column] == "#":
+					shield.set_pixel(column, row, Color("#dce8ef"))
+		shield.resize(35, 20, Image.INTERPOLATE_NEAREST)
+		return ImageTexture.create_from_image(shield)
+	var icon := map_texture(kind).get_image()
+	var tint := map_tint(kind)
+	for y in icon.get_height():
+		for x in icon.get_width():
+			icon.set_pixel(x, y, icon.get_pixel(x, y) * tint)
+	return ImageTexture.create_from_image(icon)
 
 
 func _draw_arena() -> void:
@@ -383,6 +449,11 @@ func _draw_arena() -> void:
 		if alien.get("diving", false):
 			tint = tint.lerp(Color("#fff3a1"), 0.32 + 0.25 * sin(elapsed * 14.0))
 		var sprite: ImageTexture = nebula_textures[int(alien.row) % 2] if violet else (command_texture if int(alien.row) < 2 else invader_texture)
+		if alien.has("model"):
+			sprite = map_texture(alien.model)
+			tint = map_tint(alien.model, level.custom_palette)
+			if alien.get("diving", false):
+				tint = tint.lerp(Color("#fff3a1"), 0.32 + 0.25 * sin(elapsed * 14.0))
 		if alien.get("tractor", false):
 			tint = Color("#79cfff")
 			draw_texture_rect(star_glow, box.grow(9.0), false, Color("#719cf080"))
@@ -395,11 +466,13 @@ func _draw_arena() -> void:
 		var box: Rect2 = level.raider.rect
 		draw_texture_rect(raider_glow, box.grow_individual(12.0, 8.0, 12.0, 8.0), false)
 		draw_texture_rect(raider_texture, box, false)
-	var shield_colors := VERDANT_SHIELD if verdant else (WHITE_SHIELD if eclipse else (PURPLE_SHIELD if indigo else BLUE_SHIELD))
+	var shield_colors := VERDANT_SHIELD if verdant else (WHITE_SHIELD if (eclipse or level.custom_map) else (PURPLE_SHIELD if indigo else BLUE_SHIELD))
 	if crimson:
 		shield_colors = RED_SHIELD
 	elif violet:
 		shield_colors = GREEN_SHIELD
+	if level.custom_map:
+		shield_colors = map_shield(level.custom_shield)
 	for segment in level.shields:
 		var tile: Rect2 = segment.rect
 		draw_rect(tile, shield_colors[0])
@@ -523,7 +596,11 @@ func _draw_raider_award(pos: Vector2, progress: float) -> void:
 
 func _draw_burst_particles(burst: Dictionary, pos: Vector2, fade: float) -> void:
 	var palette := VERDANT_COLORS if _in_verdant() else (ECLIPSE_COLORS if _in_eclipse() else (CRIMSON_COLORS if _in_crimson() else (NEBULA_COLORS if _in_nebula() else ALIEN_COLORS)))
+	if level.custom_map:
+		palette = _map_palette(level.custom_palette)
 	var tint: Color = RAIDER_COLOR if burst.get("raider", false) else palette[int(burst.row) % palette.size()]
+	if burst.has("model"):
+		tint = map_tint(burst.model, level.custom_palette)
 	var travel := (1.0 - fade) * 47.0
 	for index in range(12):
 		var angle := float(index) * TAU / 12.0 + float(burst.row) * 0.37

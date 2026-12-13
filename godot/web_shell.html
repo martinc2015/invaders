@@ -14,9 +14,9 @@
       --safe-left: env(safe-area-inset-left, 0px); }
     #canvas { position: absolute; inset: 0; z-index: 0 !important; display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
     #canvas:focus-visible { outline: 2px solid #8ff8d3; outline-offset: -2px; }
-    #play, #levels { position: absolute; z-index: 2; pointer-events: auto; padding: 0; border: 0; border-radius: .4rem;
+    #play, #levels, #editor, #map-import, #map-export { position: absolute; z-index: 2; pointer-events: auto; padding: 0; border: 0; border-radius: .4rem;
       background: transparent; color: transparent; cursor: pointer; touch-action: manipulation; }
-    #play:focus-visible, #levels:focus-visible { outline: 3px solid #fff6da; outline-offset: 3px; }
+    #play:focus-visible, #levels:focus-visible, #editor:focus-visible, #map-import:focus-visible, #map-export:focus-visible { outline: 3px solid #fff6da; outline-offset: 3px; }
     #fullscreen { position: absolute; z-index: 2; left: max(8px, env(safe-area-inset-left));
       top: max(8px, env(safe-area-inset-top)); width: clamp(27px, 5.8svh, 39px);
       aspect-ratio: 1; display: grid; place-items: center; padding: 4px; border-radius: 6px;
@@ -46,6 +46,10 @@
     </canvas>
     <button id="play" type="button" hidden>JUGAR</button>
     <button id="levels" type="button" hidden>NIVELES</button>
+    <button id="editor" type="button" hidden>Edición de mapa</button>
+    <button id="map-import" type="button" hidden>Importar JSON</button>
+    <button id="map-export" type="button" hidden>Exportar JSON</button>
+    <input id="map-file" type="file" accept=".json,application/json" hidden>
     <button id="fullscreen" type="button" aria-label="Pantalla completa" aria-pressed="false" title="Pantalla completa" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path class="expand" d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/>
@@ -69,6 +73,7 @@
     const canvas = document.querySelector("#canvas");
     const play = document.querySelector("#play");
     const levels = document.querySelector("#levels");
+    const editor = document.querySelector("#editor");
     const fullscreen = document.querySelector("#fullscreen");
     const status = document.querySelector("#status");
 
@@ -161,6 +166,71 @@
       }
     };
 
+    window.invadersEditorEnabled = () => new URLSearchParams(location.search).get("editor") === "1";
+
+    window.invadersSetEditorBounds = (visible, x, y, width, height) => {
+      editor.style.left = (x * 100) + "%";
+      editor.style.top = (y * 100) + "%";
+      editor.style.width = (width * 100) + "%";
+      editor.style.height = (height * 100) + "%";
+      editor.hidden = !(visible && typeof window.invadersEditor === "function");
+    };
+
+    const mapKey = "invaders-custom-map-v1";
+    window.invadersReadMap = () => {
+      try {
+        return localStorage.getItem(mapKey) || "";
+      } catch (_) {
+        return "";
+      }
+    };
+    window.invadersSaveMap = (json) => {
+      try {
+        localStorage.setItem(mapKey, json);
+        return true;
+      } catch (_) {
+        return false;
+      }
+    };
+
+    window.invadersExportMap = (json, name) => {
+      const url = URL.createObjectURL(new Blob([json], {type: "application/json"}));
+      const download = document.createElement("a");
+      download.href = url;
+      download.download = name;
+      download.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    };
+    const importMap = document.querySelector("#map-import");
+    const exportMap = document.querySelector("#map-export");
+    const mapFile = document.querySelector("#map-file");
+    window.invadersSetMapFileBounds = (isImport, visible, x, y, width, height) => {
+      const button = isImport ? importMap : exportMap;
+      button.style.left = (x * 100) + "%";
+      button.style.top = (y * 100) + "%";
+      button.style.width = (width * 100) + "%";
+      button.style.height = (height * 100) + "%";
+      button.hidden = !visible;
+    };
+    importMap.addEventListener("click", () => {
+      mapFile.value = "";
+      mapFile.click();
+    });
+    mapFile.addEventListener("change", async () => {
+      const file = mapFile.files[0];
+      if (!file) return;
+      let content = "";
+      try {
+        if (file.size <= 128000) content = await file.text();
+      } catch (_) {}
+      if (typeof window.invadersMapReceive === "function") window.invadersMapReceive(content);
+      canvas.focus({ preventScroll: true });
+    });
+    exportMap.addEventListener("click", () => {
+      if (typeof window.invadersMapExportRequested === "function") window.invadersMapExportRequested();
+      canvas.focus({ preventScroll: true });
+    });
+
     const progressKey = "invaders-level-unlocked-v1";
     window.invadersReadProgress = limit => {
       try {
@@ -222,10 +292,18 @@
       window.invadersLevels();
       canvas.focus({ preventScroll: true });
     });
+    editor.addEventListener("click", () => {
+      if (editor.hidden || typeof window.invadersEditor !== "function") return;
+      window.invadersEditor();
+      canvas.focus({ preventScroll: true });
+    });
     document.addEventListener("keydown", event => {
       if (play.hidden || levels.hidden || cityPrivacy.contains(event.target) || event.altKey || event.ctrlKey || event.metaKey) return;
-      const target = event.key === "ArrowUp" ? play : event.key === "ArrowDown" ? levels : null;
-      if (target === null) return;
+      const step = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
+      if (!step) return;
+      const options = editor.hidden ? [play, levels] : [play, levels, editor];
+      const current = Math.max(0, options.indexOf(document.activeElement));
+      const target = options[Math.max(0, Math.min(options.length - 1, current + step))];
       event.preventDefault();
       event.stopPropagation();
       target.focus({ preventScroll: true });

@@ -2,6 +2,7 @@ extends SceneTree
 ## Run with godot --headless --path godot --script tests/smoke.gd.
 
 const Level = preload("res://level.gd")
+const MapLayout = preload("res://map_layout.gd")
 var failures := 0
 var checks := 0
 
@@ -398,7 +399,89 @@ func _check_capture_input_and_audio(game: Control) -> void:
 	game._show(game.View.COVER)
 
 
+func _check_custom_map() -> void:
+	var layout := MapLayout.new()
+	layout.number = 12
+	layout.title = "Mapa de prueba"
+	layout.background = 4
+	layout.palette = 3
+	layout.shield_color = 2
+	layout.pieces.assign([
+		{"kind": "shield", "x": 170, "y": 373},
+		{"kind": "shield", "x": 355, "y": 373},
+		{"kind": "shield", "x": 540, "y": 373},
+		{"kind": "shield", "x": 720, "y": 373},
+		{"kind": "dive5", "x": 210, "y": 102},
+		{"kind": "tractor", "x": 490, "y": 107},
+		{"kind": "upper", "x": 780, "y": 74},
+	])
+	var clone := MapLayout.new()
+	_check(clone.load_json(layout.to_json()) == "" and clone.to_json() == layout.to_json(),
+		"el JSON del editor conserva identificación, colores y piezas")
+	var invalid_map = JSON.parse_string(layout.to_json())
+	invalid_map.pieces.append({"kind": "shield", "x": 80, "y": 225})
+	_check(clone.load_json(JSON.stringify(invalid_map)) != "" and clone.pieces.size() == 7,
+		"importar una quinta barrera deja intacto el borrador")
+	invalid_map.pieces[-1] = {"kind": "invasor", "x": 210, "y": 102}
+	_check(clone.load_json(JSON.stringify(invalid_map)).contains("otra pieza"), "el editor rechaza solapamientos")
+	invalid_map.pieces[-1] = {"kind": "invasor", "x": 900, "y": 414}
+	_check(clone.load_json(JSON.stringify(invalid_map)).contains("líneas"), "el editor valida las dimensiones completas de la nave")
+
+	var wave := Level.new()
+	wave.reset_custom(layout)
+	_check(wave.shields.size() == 76 and wave.fleet.size() == 2 and not wave.raider.is_empty()
+		and wave.custom_background == 4 and wave.custom_palette == 3 and wave.custom_shield == 2,
+		"la prueba coloca las piezas y aplica las preferencias visuales")
+	var diver := wave.fleet[0]
+	wave.dive_timer = 0.0
+	wave._move_divers(1.85)
+	_check(diver.diving and diver.shot_done and not wave.bombs.is_empty(), "el picador personalizado inicia la U y dispara")
+	wave._move_divers(2.0)
+	_check(not diver.diving and diver.rect == diver.home, "el picador personalizado vuelve a su posición")
+	wave.beam_timer = 0.0
+	wave._move_tractor(0.1)
+	var captor_box: Rect2 = wave.beam_pilot.rect
+	wave.lasers.append(Rect2(captor_box.get_center(), Vector2(6, 17)))
+	wave._advance_lasers(1.0 / 60.0)
+	_check(wave.beam_pilot.is_empty() and wave.fleet.size() == 1 and wave.score > 0, "derribar un captor del mapa cancela el rayo")
+	layout.pieces.assign([{"kind": "upper", "x": 460, "y": 90}])
+	wave.reset_custom(layout)
+	wave.step(1.0 / 60.0, 0.0, true)
+	_check(wave.phase == Level.Phase.PLAYING and not wave.lasers.is_empty(), "un mapa con solo nave superior se puede jugar")
+	var upper_box: Rect2 = wave.raider.rect
+	wave.lasers.append(Rect2(upper_box.get_center(), Vector2(6, 17)))
+	wave._advance_lasers(1.0 / 60.0)
+	_advance(wave, 25)
+	_check(wave.phase == Level.Phase.WON and not wave.next_stage(), "la nave superior completa la prueba sin avanzar la campaña")
+
+
+func _check_editor_entry(game: Control) -> void:
+	if not game.editor_access:
+		_check(not game.editor_menu.visible and game.editor == null, "el menú normal solo muestra Jugar y Niveles")
+		return
+	game.editor_menu.pressed.emit()
+	_check(game.view == game.View.EDITOR and game.editor.visible, "el acceso de autor abre el editor")
+	var stored: MapLayout = game.editor.map
+	var fixture := MapLayout.new()
+	fixture.pieces.assign([{"kind": "invasor", "x": 310, "y": 105}])
+	game.editor.map = fixture
+	var unlocked: int = game.highest_unlocked
+	var seed_before: int = game.level.rng.state
+	game.editor.test.pressed.emit()
+	_check(game.view == game.View.LIVE and game.level.custom_map, "Probar mapa inicia una partida de autor")
+	game.level.phase = Level.Phase.WON
+	game._physics_process(1.0 / 60)
+	_check(game.view == game.View.RESULT and game.next.text == "Volver al editor", "la victoria de prueba ofrece volver al editor")
+	game.next.pressed.emit()
+	_check(game.view == game.View.EDITOR and game.editor.map.pieces == fixture.pieces
+		and game.highest_unlocked == unlocked and game.level.rng.state == seed_before,
+		"volver conserva el borrador, el progreso y el estado aleatorio de campaña")
+	game.editor.map = stored
+	game._close_editor()
+
+
 func _run() -> void:
+	_check_custom_map()
 	_check_adaptive_final_wave()
 	_check_adaptive_early_waves()
 	_check_pressure_sustain()
@@ -409,6 +492,7 @@ func _run() -> void:
 	root.add_child(game)
 	await process_frame
 	game.set_physics_process(false)
+	_check_editor_entry(game)
 	_check_pressure_pause(game)
 	game.audio.beam_start()
 	_check(game.audio.tractor.playing, "el efecto sintetizado empieza con el aviso")

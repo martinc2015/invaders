@@ -1,6 +1,7 @@
 extends Control
 
 const Level = preload("res://level.gd")
+const MapEditor = preload("res://map_editor.gd")
 const Art = preload("res://art.gd")
 const Audio = preload("res://audio.gd")
 const WHITE := Color("#f5f4ff")
@@ -56,7 +57,7 @@ class ScoreDisplay:
 					draw_circle(at, pitch * 0.37, Color("#ffc45a") if lit else Color("#47291b"), true, -1.0, true)
 
 
-enum View { COVER, LIVE, PAUSED, RESULT, STAGE_CLEAR, CREDITS, LEVELS }
+enum View { COVER, LIVE, PAUSED, RESULT, STAGE_CLEAR, CREDITS, LEVELS, EDITOR }
 var view := View.COVER
 var stage_clear_delay := 0.0
 var ending_elapsed := 0.0
@@ -82,6 +83,10 @@ var life_icons: Array[TextureRect] = []
 var mobile_hint: Label
 var play: Button
 var levels_menu: Button
+var editor_menu: Button
+var editor: MapEditor
+var editor_access := false
+var saved_campaign_rng: int
 var level_buttons: Array[Button] = []
 var level_numbers: Array[Label] = []
 var level_names: Array[Label] = []
@@ -103,6 +108,7 @@ var phone_credits_area := Rect2()
 var web: JavaScriptObject
 var play_callback: JavaScriptObject
 var levels_callback: JavaScriptObject
+var editor_callback: JavaScriptObject
 var fullscreen_exit_callback: JavaScriptObject
 var credits_place_callback: JavaScriptObject
 
@@ -157,6 +163,8 @@ func _ready() -> void:
 	play.pressed.connect(_start)
 	levels_menu = _button("NIVELES", 35)
 	levels_menu.pressed.connect(_open_levels)
+	editor_menu = _button("Edición de mapa", 32)
+	editor_menu.pressed.connect(_open_editor)
 	mute = _button("Sonido: sí", 23)
 	mute.pressed.connect(_toggle_audio)
 	pause = _button("Pausa", 23)
@@ -223,6 +231,16 @@ func _ready() -> void:
 
 
 	_register_web()
+	editor_access = OS.get_cmdline_user_args().has("--editor-map")
+	if web != null and web.invadersEditorEnabled != null:
+		editor_access = bool(web.invadersEditorEnabled())
+	if editor_access:
+		editor = MapEditor.new()
+		add_child(editor)
+		editor.hide()
+		editor.setup(art, web)
+		editor.back_requested.connect(_close_editor)
+		editor.play_requested.connect(_test_custom_map)
 	_read_unlocked()
 	if mobile_web:
 		art.enable_mobile_rendering()
@@ -301,6 +319,16 @@ func _layout() -> void:
 	if play == null or size.x <= 0.0 or size.y <= 0.0:
 		return
 	art.screen = size
+	if view == View.EDITOR:
+		_place(editor, Rect2(Vector2.ZERO, size))
+		editor.arrange(_phone_safe_rect() if mobile_web else Rect2(Vector2.ZERO, size), mobile_web and size.y > size.x)
+		editor.sync_file_buttons(size)
+		if web != null and web.invadersFullscreenInset != null:
+			web.invadersFullscreenInset(false)
+		_sync_web_play()
+		return
+	if editor != null:
+		editor.sync_file_buttons(size)
 	if mobile_web:
 		_layout_phone()
 		_sync_web_play()
@@ -316,13 +344,15 @@ func _layout() -> void:
 	var compact := size.x / maxf(y, 1.0) > 1.6
 	var play_height := 66.0 if compact else 74.0
 	var levels_height := 54.0 if compact else 62.0
-	var menu_height := play_height + 12.0 + levels_height
+	var editor_height := 49.0 if compact else 56.0
+	var menu_height := play_height + levels_height + (editor_height + 20.0 if editor_access else 12.0)
 	var hint_height := 42.0
 	var footer_y := y - (28.0 if compact else 42.0)
 	var last_hint_y := footer_y - hint_height - 9.0
 	var menu_y := minf(y * 0.70, last_hint_y - menu_height - 10.0)
 	_place(play, Rect2(center - 150.0, menu_y, 300.0, play_height))
-	_place(levels_menu, Rect2(center - 150.0, menu_y + play_height + 12.0, 300.0, levels_height))
+	_place(levels_menu, Rect2(center - 150.0, menu_y + play_height + (10.0 if editor_access else 12.0), 300.0, levels_height))
+	_place(editor_menu, Rect2(center - 150.0, levels_menu.get_rect().end.y + 10.0, 300.0, editor_height))
 	var hint_y := clampf(y * 0.85, menu_y + menu_height + 10.0, last_hint_y)
 	_place(hints, Rect2(center - width * 0.5, hint_y, width, hint_height))
 	_place(footer, Rect2(17, footer_y, size.x - 34, 26 if compact else 34))
@@ -472,8 +502,9 @@ func _layout_phone_cover(area: Rect2, portrait: bool) -> void:
 	var title_y := area.position.y + area.size.y * 0.14
 	var preferred_menu_y := area.position.y + area.size.y * (0.65 if portrait else 0.46)
 	var button_w := minf(500.0 if portrait else 430.0, width * 0.88)
-	var button_h := 120.0 if portrait else 75.0
-	var menu_y := minf(preferred_menu_y, footer.position.y - 2.0 * button_h - 86.0)
+	var button_h := (108.0 if portrait else 65.0) if editor_access else (120.0 if portrait else 75.0)
+	var menu_reserve := 3.0 * button_h + 91.0 if editor_access else 2.0 * button_h + 86.0
+	var menu_y := minf(preferred_menu_y, footer.position.y - menu_reserve)
 	var title_px := 100 if portrait else mini(80, roundi(width * 0.14))
 	var sub_px := 32 if portrait else mini(29, roundi(width * 0.052))
 	title.add_theme_font_size_override("font_size", title_px)
@@ -481,13 +512,15 @@ func _layout_phone_cover(area: Rect2, portrait: bool) -> void:
 	hints.add_theme_font_size_override("font_size", 26 if portrait else 20)
 	play.add_theme_font_size_override("font_size", 48 if portrait else 38)
 	levels_menu.add_theme_font_size_override("font_size", 43 if portrait else 32)
+	editor_menu.add_theme_font_size_override("font_size", 41 if portrait else 30)
 	art.cover_focus = (area.position + area.size * (Vector2(0.50, 0.43) if portrait else Vector2(0.26, 0.46))) / size
 	art.cover_scale = 0.93 if portrait else 0.88
 	_place(title, Rect2(center - width * 0.5, title_y, width, 126.0 if portrait else 98.0))
 	_place(subtitle, Rect2(center - width * 0.5, title_y + (126.0 if portrait else 96.0), width, 54.0))
 	_place(play, Rect2(center - button_w * 0.5, menu_y, button_w, button_h))
 	_place(levels_menu, Rect2(center - button_w * 0.5, menu_y + button_h + 13.0, button_w, button_h))
-	_place(hints, Rect2(center - width * 0.5, menu_y + button_h * 2.0 + 24.0, width, 54.0))
+	_place(editor_menu, Rect2(center - button_w * 0.5, menu_y + 2.0 * (button_h + 13.0), button_w, button_h))
+	_place(hints, Rect2(center - width * 0.5, menu_y + (button_h * 3.0 + 32.0 if editor_access else button_h * 2.0 + 24.0), width, 54.0))
 
 
 func _layout_phone_levels(area: Rect2, portrait: bool) -> void:
@@ -534,16 +567,22 @@ func _show(next_view: View) -> void:
 	var selector := view == View.LEVELS
 	var overlay := view == View.PAUSED or view == View.RESULT or view == View.STAGE_CLEAR
 	var credits := view == View.CREDITS
+	var editing := view == View.EDITOR
+	if editor != null:
+		editor.visible = editing
+	art.visible = not editing
 	art.opening = cover or selector
 	title.visible = cover
 	subtitle.visible = cover
 	play.visible = cover
 	levels_menu.visible = cover
+	editor_menu.visible = cover and editor_access
 	hints.visible = cover
 	hud.visible = not (cover or selector or credits)
 	mobile_hint.visible = view == View.LIVE and mobile_web
 	pause.visible = view == View.LIVE
 	pause_return.visible = view == View.PAUSED
+	pause_return.text = "Volver al editor" if level.custom_map else "Volver al menú"
 	left.visible = view == View.LIVE and not mobile_web
 	right.visible = view == View.LIVE and not mobile_web
 	fire.visible = view == View.LIVE and not mobile_web
@@ -570,6 +609,34 @@ func _start(stage: int = 1) -> void:
 	level.touch_mode = mobile_web
 	level.reset(stage)
 	_show(View.LIVE)
+
+
+func _open_editor() -> void:
+	if editor_access and view == View.COVER:
+		_show(View.EDITOR)
+		editor.back.grab_focus()
+
+
+func _close_editor() -> void:
+	if view == View.EDITOR:
+		_show(View.COVER)
+		editor_menu.grab_focus()
+
+
+func _test_custom_map() -> void:
+	if view != View.EDITOR or not editor.map.has_enemies():
+		return
+	saved_campaign_rng = level.rng.state
+	level.touch_mode = mobile_web
+	level.reset_custom(editor.map)
+	_show(View.LIVE)
+
+
+func _return_to_editor() -> void:
+	level.rng.state = saved_campaign_rng
+	level.custom_map = false
+	_show(View.EDITOR)
+	editor.test.grab_focus()
 
 
 func _read_unlocked() -> void:
@@ -669,6 +736,9 @@ func _toggle_pause() -> void:
 func _return_from_pause() -> void:
 	if view != View.PAUSED:
 		return
+	if level.custom_map:
+		_return_to_editor()
+		return
 	_show(View.COVER)
 	if web == null:
 		play.grab_focus()
@@ -683,6 +753,9 @@ func _continue_or_restart() -> void:
 	elif view == View.PAUSED:
 		_show(View.LIVE)
 	elif view == View.RESULT:
+		if level.custom_map:
+			_return_to_editor()
+			return
 		_show(View.COVER)
 		if web == null:
 			play.grab_focus()
@@ -690,6 +763,13 @@ func _continue_or_restart() -> void:
 
 func _result() -> void:
 	var won := level.phase == Level.Phase.WON
+	if level.custom_map:
+		result_title.add_theme_font_size_override("font_size", 54)
+		result_title.text = "¡Mapa superado!" if won else "Fin de la prueba"
+		result_detail.text = "Puntaje: %d" % level.score if won else "%s   Puntaje: %d" % [level.defeat, level.score]
+		next.text = "Volver al editor"
+		_show(View.RESULT)
+		return
 	if won and level.stage < Level.LAST_STAGE:
 		stage_clear_delay = STAGE_CLEAR_TIME
 		result_title.add_theme_font_size_override("font_size", 54)
@@ -829,8 +909,15 @@ func _input(event: InputEvent) -> void:
 	if not event is InputEventKey:
 		return
 	var key: int = event.physical_keycode if event.physical_keycode else event.keycode
+	if view == View.EDITOR and event.pressed and key == KEY_ESCAPE and not event.echo:
+		_close_editor()
+		get_viewport().set_input_as_handled()
+		return
 	if view == View.COVER and event.pressed and (key == KEY_UP or key == KEY_DOWN):
-		(play if key == KEY_UP else levels_menu).grab_focus()
+		var options := [play, levels_menu, editor_menu] if editor_access else [play, levels_menu]
+		var current := options.find(get_viewport().gui_get_focus_owner())
+		var target := clampi(current + (1 if key == KEY_DOWN else -1), 0, options.size() - 1)
+		options[target].grab_focus()
 		get_viewport().set_input_as_handled()
 		return
 	if view == View.LEVELS and event.pressed and not event.echo:
@@ -871,6 +958,8 @@ func _input(event: InputEvent) -> void:
 	if view == View.COVER and (key == KEY_ENTER or key == KEY_KP_ENTER) and event.pressed and not event.echo:
 		if get_viewport().gui_get_focus_owner() == levels_menu:
 			_open_levels()
+		elif get_viewport().gui_get_focus_owner() == editor_menu:
+			_open_editor()
 		elif web != null and web.invadersStartFromInput != null:
 			web.invadersStartFromInput()
 		else:
@@ -935,6 +1024,8 @@ func _register_web() -> void:
 	web.invadersPlay = play_callback
 	levels_callback = JavaScriptBridge.create_callback(_open_levels_from_web)
 	web.invadersLevels = levels_callback
+	editor_callback = JavaScriptBridge.create_callback(_open_editor_from_web)
+	web.invadersEditor = editor_callback
 	fullscreen_exit_callback = JavaScriptBridge.create_callback(_pause_after_fullscreen_exit)
 	web.invadersFullscreenExit = fullscreen_exit_callback
 	credits_place_callback = JavaScriptBridge.create_callback(_city_from_web)
@@ -958,6 +1049,10 @@ func _open_levels_from_web(_arguments: Array) -> void:
 	_open_levels()
 
 
+func _open_editor_from_web(_arguments: Array) -> void:
+	_open_editor()
+
+
 func _sync_web_play() -> void:
 	if web == null or web.invadersSetPlayBounds == null:
 		return
@@ -967,6 +1062,10 @@ func _sync_web_play() -> void:
 	if web.invadersSetLevelsBounds != null:
 		var bounds := levels_menu.get_global_rect()
 		web.invadersSetLevelsBounds(view == View.COVER, bounds.position.x / size.x, bounds.position.y / size.y,
+			bounds.size.x / size.x, bounds.size.y / size.y)
+	if web.invadersSetEditorBounds != null:
+		var bounds := editor_menu.get_global_rect()
+		web.invadersSetEditorBounds(view == View.COVER and editor_access, bounds.position.x / size.x, bounds.position.y / size.y,
 			bounds.size.x / size.x, bounds.size.y / size.y)
 
 

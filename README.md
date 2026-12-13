@@ -4,6 +4,20 @@
 
 Arcade espacial de siete niveles hecho en Godot 4 con el renderer Compatibility. Elegí **JUGAR** para empezar o **NIVELES** para volver a uno que ya hayas alcanzado. El navegador guarda los niveles desbloqueados.
 
+## Editor de autor
+
+Abrí la versión Web con **?editor=1** y elegí **Edición de mapa**. En Godot de escritorio, arrancá con `godot --path godot -- --editor-map`. El enlace de autor habilita la herramienta. Cualquiera que tenga acceso a esa versión de la Web y use el parámetro puede abrirla. Para acceso privado, serví la exportación localmente o en un alojamiento con permisos.
+
+Identificá el nivel con un número a partir de 8 y un nombre opcional. Elegí fondo, paleta de naves y color de barreras. Seleccioná una pieza y colocala con clic o toque. **Quitar** elimina una pieza del tablero. Podés ubicar hasta cuatro barreras, una nave superior y hasta 60 enemigos entre todos los modelos. **Probar mapa** abre una partida y podés volver al editor desde la pausa o al terminar. El borrador se guarda en este navegador o en el almacenamiento local de Godot.
+
+**Exportar JSON** guarda un borrador portable. **Importar JSON** valida el archivo entero antes de reemplazar el borrador. El formato de versión 1 contiene:
+
+- `version` igual a 1, `number` entero entre 8 y 9999 y `name` de hasta 60 caracteres.
+- `background` y `palette` entre 1 y 7, siguiendo el orden de la campaña, y `shield_color` entre 0 y 5 para blanco, azul, verde, rojo, violeta y esmeralda.
+- `pieces` con una lista de objetos. Cada objeto contiene `kind`, `x` e `y`. Las coordenadas enteras representan la esquina superior izquierda en el tablero lógico de 960 × 520. Los tipos son `invasor`, `comando`, `nebula_a`, `nebula_b`, `dive5`, `dive6`, `dive7`, `upper`, `tractor` y `shield`.
+
+Para incorporar un nivel, compartí el JSON aprobado con quien mantiene la campaña. La futura integración debe versionar ese archivo, validarlo con `map_layout.gd`, asignar su número en el orden de la campaña y añadir las pruebas de progresión y balance correspondientes. Importar o exportar en el editor solo modifica el borrador.
+
 Derribá toda la formación antes de que cruce la línea de defensa. Empezás con tres naves de reserva. Encadenar bajas rápidas hace que la flota acelere y dispare más seguido; la dificultad alcanzada se mantiene hasta el siguiente nivel. En el quinto y sexto nivel, pilotos salen de la formación en picada, disparan y vuelven a su puesto si sobreviven.
 
 | Acción | Teclado | Pantalla táctil |

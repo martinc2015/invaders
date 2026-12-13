@@ -9,6 +9,7 @@ signal beam_opened
 signal beam_closed
 signal ship_captured
 
+const Map = preload("res://map_layout.gd")
 const FIELD := Vector2(960, 520)
 const DEFENSE := 450.0
 const FLEET_SIZE := 28
@@ -55,6 +56,11 @@ enum Phase { PLAYING, RESPAWNING, WON, LOST }
 var phase := Phase.PLAYING
 var stage := 1
 var touch_mode := false
+var custom_map := false
+var custom_fleet_size := 0
+var custom_background := 7
+var custom_palette := 7
+var custom_shield := 0
 var raider: Dictionary = {}
 var raider_arrival := 0.0
 var raider_reload := 0.0
@@ -93,14 +99,46 @@ var capture_target := Vector2.ZERO
 
 
 func reset(start_stage: int = 1) -> void:
+	custom_map = false
 	stage = clampi(start_stage, 1, LAST_STAGE)
 	score = 0
 	lives = STARTING_RESERVES
 	_load_wave()
 
 
+func reset_custom(layout: Map) -> void:
+	reset(LAST_STAGE)
+	custom_map = true
+	custom_background = layout.background
+	custom_palette = layout.palette
+	custom_shield = layout.shield_color
+	fleet.clear()
+	shields.clear()
+	for piece in layout.pieces:
+		var box := Map.piece_rect(piece)
+		var kind: String = piece.kind
+		if kind == "shield":
+			for row in SHIELD_PATTERN.size():
+				for column in 7:
+					if SHIELD_PATTERN[row][column] == "#":
+						shields.append({"rect": Rect2(box.position + Vector2(column * 19, row * 18), Vector2(19, 18))})
+		elif kind == "upper":
+			raider = {"rect": box, "raider": true, "row": 0, "patrol_y": box.position.y}
+			raider_direction = 1.0
+			raider_reload = 0.62
+		else:
+			var style := int(kind.right(1)) if kind.begins_with("dive") else 0
+			fleet.append({"rect": box, "row": 0, "column": floori(box.get_center().x / 60.0),
+				"diver": style != 0, "dive_style": style, "tractor": kind == "tractor", "model": kind})
+	custom_fleet_size = fleet.size()
+
+
+func _has_targets() -> bool:
+	return not fleet.is_empty() or (custom_map and not raider.is_empty())
+
+
 func next_stage() -> bool:
-	if phase != Phase.WON or stage >= LAST_STAGE:
+	if custom_map or phase != Phase.WON or stage >= LAST_STAGE:
 		return false
 	stage += 1
 	_load_wave()
@@ -193,15 +231,15 @@ func _fleet_columns() -> int:
 
 
 func fleet_speed() -> float:
-	var initial_size := _fleet_rows() * _fleet_columns()
-	var loss_gain := 3.2 * 32.0 / initial_size if stage >= 5 else 3.2
+	var initial_size := custom_fleet_size if custom_map else _fleet_rows() * _fleet_columns()
+	var loss_gain := 3.2 * 32.0 / maxi(32, initial_size) if custom_map else (3.2 * 32.0 / initial_size if stage >= 5 else 3.2)
 	var baseline: float = (55.0 + (initial_size - fleet.size()) * loss_gain) * FLEET_SPEED[stage - 1]
 	var speed_limit := MOBILE_PRESSURE_FLEET_SPEED if touch_mode else PRESSURE_FLEET_SPEED
 	return baseline * lerpf(1.0, speed_limit, final_wave_pressure * EARLY_PRESSURE_SCALE[stage - 1])
 
 
 func fire(interval := LASER_INTERVAL) -> void:
-	if phase != Phase.PLAYING or laser_delay > 0.0 or fleet.is_empty():
+	if phase != Phase.PLAYING or laser_delay > 0.0 or not _has_targets():
 		return
 	lasers.append(Rect2(ship.get_center().x - 3, ship.position.y - 17, 6, 17))
 	laser_delay = interval
@@ -219,7 +257,7 @@ func step(delta: float, move: float, firing: bool, fire_interval := LASER_INTERV
 		var duration := RAIDER_POPUP_TIME if bool(bursts[index].raider) else BLAST_TIME
 		if bursts[index].age >= duration:
 			bursts.remove_at(index)
-	if fleet.is_empty():
+	if not _has_targets():
 		if not bursts.any(func(burst): return float(burst.age) < BLAST_TIME):
 			phase = Phase.WON
 		return
@@ -241,7 +279,7 @@ func step(delta: float, move: float, firing: bool, fire_interval := LASER_INTERV
 		_move_tractor(delta)
 		if phase != Phase.PLAYING:
 			return
-	if fleet.is_empty():
+	if not _has_targets():
 		lasers.clear()
 		bombs.clear()
 		raider.clear()
@@ -287,7 +325,14 @@ func _move_divers(delta: float) -> void:
 	dive_timer -= delta
 	if dive_timer <= 0.0 and not fleet.any(func(alien): return alien.get("diving", false) and not alien.get("tractor", false)):
 		var candidates := fleet.filter(func(alien): return alien.get("diver", false))
-		if stage == 7 and not candidates.is_empty():
+		var paired := stage == 7 and not candidates.is_empty()
+		if paired and custom_map:
+			var candidate: Dictionary = candidates[dive_cursor % candidates.size()]
+			paired = candidate.dive_style == 7
+			if paired:
+				candidates = candidates.filter(func(alien): return alien.dive_style == 7)
+		if paired:
+			var first_cursor := dive_cursor
 			for i in range(mini(2, candidates.size())):
 				var selected: Dictionary = candidates[dive_cursor % candidates.size()]
 				dive_cursor += 1
@@ -296,6 +341,8 @@ func _move_divers(delta: float) -> void:
 				selected.dive_age = -0.21 * i
 				selected.shot_done = false
 				selected.dive_side = -1.0 if dive_cursor % 2 == 0 else 1.0
+			if custom_map:
+				dive_cursor = first_cursor + 1
 			dive_timer = 4.6
 		elif not candidates.is_empty():
 			var chosen: Dictionary = candidates[dive_cursor % candidates.size()]
@@ -310,11 +357,12 @@ func _move_divers(delta: float) -> void:
 		if not alien.get("diving", false) or alien.get("tractor", false):
 			continue
 		alien.dive_age += delta
-		var duration := 3.45 if stage == 7 else (3.35 if stage == 6 else 3.8)
+		var style: int = alien.get("dive_style", stage)
+		var duration := 3.45 if style == 7 else (3.35 if style == 6 else 3.8)
 		var t: float = clampf(alien.dive_age / duration, 0.0, 1.0)
 		var home: Rect2 = alien.home
 		var bend: float = sin(t * TAU) * alien.dive_side * 135.0
-		if stage == 7:
+		if style == 7:
 			bend = (sin(t * TAU) * 118.0 + sin(t * TAU * 2.0) * 43.0) * float(alien.dive_side)
 		alien.rect.position = Vector2(clampf(home.position.x + bend, 22.0, FIELD.x - home.size.x - 22.0), home.position.y + sin(t * PI) * maxf(0.0, minf(215.0, 340.0 - home.position.y)))
 		if t >= 0.48 and not alien.shot_done:
@@ -390,7 +438,8 @@ func _fleet_fire(delta: float) -> void:
 	var front := {}
 	for alien in fleet:
 		if not alien.get("diving", false):
-			front[alien.column] = alien.rect
+			if not custom_map or not front.has(alien.column) or front[alien.column].end.y < alien.rect.end.y:
+				front[alien.column] = alien.rect
 	if front.is_empty():
 		bomb_delay = 0.5
 		return
@@ -403,6 +452,8 @@ func _fleet_fire(delta: float) -> void:
 
 func _move_raider(delta: float) -> void:
 	if raider.is_empty():
+		if custom_map:
+			return
 		raider_arrival -= delta / lerpf(1.0, PRESSURE_RAIDER_GAP, final_wave_pressure * EARLY_PRESSURE_SCALE[stage - 1])
 		if raider_arrival > 0.0:
 			return
@@ -413,10 +464,13 @@ func _move_raider(delta: float) -> void:
 	var box: Rect2 = raider.rect
 	raider_clock += delta
 	box.position.x += raider_direction * 235.0 * delta
-	box.position.y = 21.0 + sin(raider_clock * 3.0) * 7.0
+	box.position.y = float(raider.get("patrol_y", 21.0)) + sin(raider_clock * 3.0) * 7.0
 	raider.rect = box
 	if box.end.x < -4.0 or box.position.x > FIELD.x + 4.0:
-		if raider_clock > 1.0:
+		if custom_map:
+			box.position.x = -box.size.x if raider_direction > 0.0 else FIELD.x
+			raider.rect = box
+		elif raider_clock > 1.0:
 			_reset_raider()
 		return
 	raider_reload -= delta / lerpf(1.0, PRESSURE_RAIDER_INTERVAL, final_wave_pressure * EARLY_PRESSURE_SCALE[stage - 1])
@@ -471,7 +525,10 @@ func _advance_lasers(delta: float) -> void:
 		if not hit.has("row"):
 			shields.erase(hit)
 			continue
-		bursts.append({"pos": hit.rect.get_center(), "age": 0.0, "row": hit.row, "raider": hit.has("raider")})
+		var burst := {"pos": hit.rect.get_center(), "age": 0.0, "row": hit.row, "raider": hit.has("raider")}
+		if hit.has("model"):
+			burst.model = hit.model
+		bursts.append(burst)
 		if hit.has("raider"):
 			score += RAIDER_AWARD
 			_reset_raider()
