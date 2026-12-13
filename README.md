@@ -2,18 +2,17 @@
 
 [Jugar en el navegador](https://martinc2015.github.io/invaders/)
 
-Arcade espacial de un solo nivel hecho en Godot 4 con el renderer Compatibility. La presentación animada abre en pantalla completa en escritorio. Elegí **JUGAR** para defender la órbita con tres vidas.
+Arcade espacial de cinco niveles hecho en Godot 4 con el renderer Compatibility. Elegí **JUGAR** para empezar o **NIVELES** para volver a uno que ya hayas alcanzado. El navegador guarda los niveles desbloqueados.
 
-La flota avanza de lado a lado, baja al rebotar y contraataca. Cada impacto rompe un segmento de uno de los dos escudos, sea tuyo o de la flota. Derribá todas las naves para ganar. Si la flota cruza la línea de defensa o perdés tus tres vidas, podés volver a intentar el nivel.
+Derribá toda la formación antes de que cruce la línea de defensa. Empezás con tres naves de reserva. Encadenar bajas rápidas hace que la flota acelere y dispare más seguido; la dificultad alcanzada se mantiene hasta el siguiente nivel. En el quinto nivel, tres pilotos salen de la formación en picada, disparan y vuelven a su puesto si sobreviven.
 
 | Acción | Teclado | Pantalla táctil |
 | --- | --- | --- |
-| Mover la nave | Flechas o A / D | Mantené **←** o **→** |
-| Disparar | Espacio | Mantené **DISPARAR** |
-| Pausar | P | Tocá **Pausa** |
-| Silenciar los efectos | **Sonido** | Tocá **Sonido** |
-| Volver a jugar | Enter o **Volver a jugar** | Tocá **Volver a jugar** |
-| Cambiar pantalla completa en escritorio | F11 para alternar · Esc para salir | |
+| Mover la nave | Flechas o A / D | Mantené tocado el lado izquierdo o derecho |
+| Disparar | Espacio, Enter, 0 o punto del teclado numérico | Automático |
+| Pausar | Esc o P | Tocá **Pausa** |
+| Activar o silenciar el sonido | **Sonido** | Tocá **Sonido** |
+| Pantalla completa | Botón de pantalla completa o F11 | Depende del navegador |
 
 ## Ejecutar y probar
 

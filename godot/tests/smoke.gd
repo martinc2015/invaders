@@ -226,10 +226,59 @@ func _check_pressure_pause(game: Control) -> void:
 	game._show(game.View.COVER)
 
 
+func _check_fifth_wave() -> void:
+	var wave := Level.new()
+	wave.reset(4)
+	var fourth_speed := wave.fleet_speed()
+	_check(wave.fleet.size() == 32 and not wave.fleet.any(func(a): return a.diver),
+		"el cuarto conserva 32 enemigos sin picadores")
+	wave.reset(5)
+	_check(wave.fleet_speed() > fourth_speed and wave.fleet_speed() < fourth_speed * 1.08,
+		"el quinto empieza un poco más rápido, sin un salto brusco")
+	var authors := {}
+	for cycle in range(3):
+		wave.dive_timer = 0.0
+		wave._move_divers(0.0)
+		var active := wave.fleet.filter(func(a): return a.get("diving", false))
+		if active.size() != 1:
+			_check(false, "los picadores salen individualmente")
+			return
+		var pilot: Dictionary = active[0]
+		authors[pilot.column] = true
+		var before_shots := wave.bombs.size()
+		wave._move_divers(2.0)
+		wave._move_divers(1.8)
+		_check(not pilot.diving and pilot.rect == pilot.home and wave.bombs.size() == before_shots + 1,
+			"cada piloto vuelve a su puesto y dispara una sola vez por vuelta")
+	_check(authors.size() == 3, "se turnan las tres naves distintas")
+	var fifth: Dictionary = wave.fleet.back()
+	var fifth_box: Rect2 = fifth.rect
+	wave.lasers.append(Rect2(fifth_box.get_center() - Vector2(3, 0), Vector2(6, 17)))
+	wave._advance_lasers(1.0 / 60.0)
+	_check(wave.score > 0 and not wave.fleet.has(fifth), "derribar la quinta fila da puntos")
+	wave.dive_timer = 0.0
+	wave._move_divers(0.0)
+	var pilot: Dictionary = wave.fleet.filter(func(a): return a.get("diving", false))[0]
+	wave.fleet = [pilot]
+	wave.bombs.clear()
+	wave.raider_arrival = 90.0
+	wave._move_divers(1.0)
+	var box: Rect2 = pilot.rect
+	var score_before := wave.score
+	var rate_before := wave._fleet_kill_rate
+	wave.lasers.append(Rect2(box.get_center() - Vector2(3, 0), Vector2(6, 17)))
+	wave._advance_lasers(1.0 / 60.0)
+	_check(wave.fleet.is_empty() and wave.score > score_before and wave._fleet_kill_rate > rate_before,
+		"derribar un picador en vuelo cuenta para el puntaje, la flota y la dificultad")
+	_advance(wave, 24)
+	_check(wave.phase == Level.Phase.WON, "si el último es un picador, también termina el nivel")
+
+
 func _run() -> void:
 	_check_adaptive_final_wave()
 	_check_adaptive_early_waves()
 	_check_pressure_sustain()
+	_check_fifth_wave()
 	var game: Control = load("res://main.tscn").instantiate()
 	root.add_child(game)
 	await process_frame
@@ -261,7 +310,7 @@ func _run() -> void:
 		columns_align = columns_align and number.get_global_rect().position.x == game.level_numbers[0].get_global_rect().position.x
 		columns_align = columns_align and name.get_global_rect().position.x == game.level_names[0].get_global_rect().position.x
 		columns_align = columns_align and number.text == str(index + 1) and name.horizontal_alignment == HORIZONTAL_ALIGNMENT_LEFT
-	_check(columns_align, "los cuatro números y nombres arrancan en dos columnas fijas")
+	_check(columns_align, "los cinco números y nombres arrancan en dos columnas fijas")
 	_check(not game.level_locks[0].visible and game.level_locks[1].visible
 		and game.level_names[1].mouse_filter == Control.MOUSE_FILTER_IGNORE, "bloqueado queda a la derecha sin interferir con el botón")
 	game._start_selected(2)
@@ -524,14 +573,36 @@ func _run() -> void:
 	level.fire()
 	_advance(level, 52)
 	game._physics_process(1.0 / 60.0)
-	_check(game.view == game.View.CREDITS and level.stage == 4 and game.credits_background.visible
+	_check(game.view == game.View.STAGE_CLEAR and level.stage == 4 and game.highest_unlocked == 4,
+		"ganar el nivel 4 inicia transición, con el quinto bloqueado hasta entrar")
+	game._physics_process(game.STAGE_CLEAR_TIME + 0.1)
+	_check(level.fleet.size() == 40 and level.shields.size() == 19 and game.highest_unlocked == 5, "el nivel 5 suma una fila y conserva un escudo")
+	_check(level.fleet.filter(func(alien): return alien.diver).size() == 3, "hay tres picadores")
+	level.dive_timer = 0.0
+	level._move_divers(0.0)
+	var diver: Dictionary = level.fleet.filter(func(alien): return alien.get("diving", false))[0]
+	var home: Rect2 = diver.home
+	level._move_divers(0.95)
+	var first_x: float = diver.rect.position.x - home.position.x
+	level._move_divers(1.9)
+	var second_x: float = diver.rect.position.x - home.position.x
+	_check(first_x * second_x < 0 and diver.shot_done, "la picada cruza la formación y dispara")
+	level._move_divers(0.95)
+	_check(not diver.diving and diver.rect == diver.home, "la nave regresa a su puesto")
+	level.fleet = [{"rect": Rect2(418, 312, 49, 30), "row": 0, "column": 0}]
+	level.shields.clear()
+	level.laser_delay = 0.0
+	level.fire()
+	_advance(level, 52)
+	game._physics_process(1.0 / 60.0)
+	_check(game.view == game.View.CREDITS and level.stage == 5 and game.credits_background.visible
 		and game.credits_background.color == Color.BLACK and not game.next.visible,
-		"ganar el nivel 4 abre directamente un único texto sobre negro")
+		"ganar el nivel 5 abre directamente un único texto sobre negro")
 	_check(game.credit_lines.size() == 7 and game.credit_lines[0].text == "LA BATALLA HA TERMINADO"
 		and game.credit_lines[1].text == "La galaxia está a salvo... por ahora."
 		and game.credit_lines[2].text == "Miles de invasores fueron derrotados y, contra todo pronóstico, sobreviviste.",
 		"el principio del texto conserva el relato en su orden")
-	_check(game.credit_lines[3].text == "Completaste los 4 niveles"
+	_check(game.credit_lines[3].text == "Completaste los 5 niveles"
 		and game.credit_lines[4].text == ("Puntuación final: %06d" % level.score)
 		and game.credit_lines[5].text == "Que la fuerza y los FPS te acompañen."
 		and game.credit_lines[6].text.contains("no sos tan manco y ganaste!"),
@@ -557,11 +628,11 @@ func _run() -> void:
 		and not game.credits_background.visible and not game.next.visible,
 		"al terminar los créditos vuelve automáticamente al menú sin mostrar OK")
 	game.levels_menu.pressed.emit()
-	_check(game.level_buttons.all(func(button): return not button.disabled), "al llegar al cuarto, todos los niveles quedan accesibles")
+	_check(game.level_buttons.all(func(button): return not button.disabled), "al llegar al quinto, todos los niveles quedan accesibles")
 	game.level_buttons[2].pressed.emit()
 	_check(game.view == game.View.LIVE and level.stage == 3 and level.score == 0 and level.lives == 3,
 		"elegir nivel 3 inicia una partida nueva sin restaurar el puntaje ni las reservas viejas")
-	_check(game.highest_unlocked == 4, "jugar un nivel anterior no vuelve a bloquear el cuarto")
+	_check(game.highest_unlocked == 5, "jugar un nivel anterior no vuelve a bloquear el quinto")
 	await _key(KEY_ESCAPE, true)
 	await _key(KEY_ESCAPE, false)
 	await _key(KEY_DOWN, true)
@@ -569,7 +640,7 @@ func _run() -> void:
 	_check(game.get_viewport().gui_get_focus_owner() == game.pause_return, "las flechas enfocan Volver al menú")
 	await _key(KEY_ENTER, true)
 	await _key(KEY_ENTER, false)
-	_check(game.view == game.View.COVER and game.highest_unlocked == 4 and not game.pause_return.visible,
+	_check(game.view == game.View.COVER and game.highest_unlocked == 5 and not game.pause_return.visible,
 		"Volver al menú desde pausa conserva los niveles desbloqueados")
 	game.play.grab_focus()
 	await _key(KEY_ENTER, true)

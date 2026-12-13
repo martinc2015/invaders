@@ -161,7 +161,7 @@ func _in_crimson() -> bool:
 
 
 func _in_indigo() -> bool:
-	return not opening and level != null and level.stage == 4
+	return not opening and level != null and level.stage >= 4
 
 
 func _draw() -> void:
@@ -311,7 +311,9 @@ func _draw_arena() -> void:
 		draw_line(corner, corner + Vector2(0, inward.y * 21), MINT, 3)
 	for alien in level.fleet:
 		var box: Rect2 = alien.rect
-		var tint: Color = alien_colors[alien.row]
+		var tint: Color = alien_colors[int(alien.row) % alien_colors.size()]
+		if alien.get("diving", false):
+			tint = tint.lerp(Color("#fff3a1"), 0.32 + 0.25 * sin(elapsed * 14.0))
 		var sprite: ImageTexture = nebula_textures[int(alien.row) % 2] if violet else (command_texture if int(alien.row) < 2 else invader_texture)
 		draw_texture_rect(sprite, box, false, tint)
 		var glint := 0.45 + sin(elapsed * 8 + float(alien.column)) * 0.22
@@ -400,7 +402,7 @@ func _draw_raider_award(pos: Vector2, progress: float) -> void:
 
 func _draw_burst_particles(burst: Dictionary, pos: Vector2, fade: float) -> void:
 	var palette := CRIMSON_COLORS if _in_crimson() else (NEBULA_COLORS if _in_nebula() else ALIEN_COLORS)
-	var tint: Color = RAIDER_COLOR if burst.get("raider", false) else palette[burst.row]
+	var tint: Color = RAIDER_COLOR if burst.get("raider", false) else palette[int(burst.row) % palette.size()]
 	var travel := (1.0 - fade) * 47.0
 	for index in range(12):
 		var angle := float(index) * TAU / 12.0 + float(burst.row) * 0.37

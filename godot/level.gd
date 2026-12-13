@@ -9,11 +9,12 @@ signal player_hit
 const FIELD := Vector2(960, 520)
 const DEFENSE := 450.0
 const FLEET_SIZE := 28
-const LAST_STAGE := 4
-const STAGE_NAMES := ["Órbita Cero", "Nebulosa Violeta", "Cinturón Carmesí", "Núcleo Índigo"]
-const FLEET_SPEED := [1.0, 1.18, 1.33, 1.43]
-const FIRST_BOMB_DELAY := [1.2, 1.0, 0.88, 0.82]
-const BOMB_CADENCE := [Vector2(1.0, 1.27), Vector2(0.80, 1.04), Vector2(0.72, 0.92), Vector2(0.67, 0.87)]
+const LAST_STAGE := 5
+const STAGE_NAMES := ["Órbita Cero", "Nebulosa Violeta", "Cinturón Carmesí", "Núcleo Índigo", "Órbita Errante"]
+const FLEET_SPEED := [1.0, 1.18, 1.33, 1.43, 1.49]
+const FIRST_BOMB_DELAY := [1.2, 1.0, 0.88, 0.82, 0.80]
+const BOMB_CADENCE := [Vector2(1.0, 1.27), Vector2(0.80, 1.04), Vector2(0.72, 0.92), Vector2(0.67, 0.87), Vector2(0.67, 0.87)]
+const DIVE_SHOT_LINE := 388.0
 const BLAST_TIME := 0.32
 # Estimate recent fleet kills per active second. A single kill adds only a
 # small amount. Sustained fast kills can raise the pressure more than once.
@@ -27,7 +28,7 @@ const MOBILE_PRESSURE_BOMB_INTERVAL := 0.81
 const PRESSURE_RAIDER_INTERVAL := 0.85
 const PRESSURE_RAIDER_GAP := 0.68
 ## Full pressure in the finale, with a gentler ramp in the opening waves.
-const EARLY_PRESSURE_SCALE := [0.62, 0.74, 0.87, 1.0]
+const EARLY_PRESSURE_SCALE := [0.62, 0.74, 0.87, 1.0, 1.0]
 const PRESSURE_SUSTAIN_GAIN := 0.055
 const RAIDER_AWARD := 1000
 const RAIDER_POPUP_TIME := 0.90
@@ -71,6 +72,8 @@ var rng := RandomNumberGenerator.new()
 var final_wave_pressure := 0.0
 var _fleet_kill_rate := 0.0
 var _sustained_pressure := 0.0
+var dive_timer := 2.5
+var dive_cursor := 0
 
 
 func reset(start_stage: int = 1) -> void:
@@ -93,6 +96,8 @@ func _load_wave() -> void:
 	final_wave_pressure = 0.0
 	_fleet_kill_rate = 0.0
 	_sustained_pressure = 0.0
+	dive_timer = 2.5
+	dive_cursor = 0
 	raider.clear()
 	raider_arrival = _next_raider_delay(true) if stage > 1 else 0.0
 	raider_reload = 0.0
@@ -111,7 +116,7 @@ func _load_wave() -> void:
 	death_center = Vector2.ZERO
 	death_elapsed = 0.0
 	final_hit = false
-	for row in range(4):
+	for row in range(5 if stage == 5 else 4):
 		for column in range(_fleet_columns()):
 			var base: Vector2
 			match stage:
@@ -119,15 +124,15 @@ func _load_wave() -> void:
 					base = Vector2(119 + column * 107 + (22 if row % 2 else 0), 61 + row * 50)
 				3:
 					base = Vector2(106 + column * 94 + (13 if row % 2 else 0), 62 + row * 49)
-				4:
-					base = Vector2(105 + column * 94 + (18 if row % 2 == 0 else 0), 61 + row * 49)
+				4, 5:
+					base = Vector2(105 + column * 94 + (18 if row % 2 == 0 else 0), 45 + row * 41 if stage == 5 else 61 + row * 49)
 				_:
 					base = Vector2(143 + column * 101, 48 + row * 54)
-			fleet.append({"rect": Rect2(base, Vector2(49, 30)), "row": row, "column": column})
+			fleet.append({"rect": Rect2(base, Vector2(49, 30)), "row": row, "column": column, "diver": stage == 5 and row == 0 and column in [1, 3, 5]})
 	var shield_origins := [196, 631]
 	if stage == 1:
 		shield_origins = [196, 414, 631]
-	elif stage == 4:
+	elif stage >= 4:
 		shield_origins = [325]
 	for left in shield_origins:
 		for row in range(SHIELD_PATTERN.size()):
@@ -152,8 +157,9 @@ func _fleet_columns() -> int:
 
 
 func fleet_speed() -> float:
-	var initial_size := 4 * _fleet_columns()
-	var baseline: float = (55.0 + (initial_size - fleet.size()) * 3.2) * FLEET_SPEED[stage - 1]
+	var initial_size := (5 if stage == 5 else 4) * _fleet_columns()
+	var loss_gain := 3.2 * 32.0 / 40.0 if stage == 5 else 3.2
+	var baseline: float = (55.0 + (initial_size - fleet.size()) * loss_gain) * FLEET_SPEED[stage - 1]
 	var speed_limit := MOBILE_PRESSURE_FLEET_SPEED if touch_mode else PRESSURE_FLEET_SPEED
 	return baseline * lerpf(1.0, speed_limit, final_wave_pressure * EARLY_PRESSURE_SCALE[stage - 1])
 
@@ -190,6 +196,8 @@ func step(delta: float, move: float, firing: bool, fire_interval := LASER_INTERV
 		fire(fire_interval)
 
 	_move_fleet(delta)
+	if stage == 5:
+		_move_divers(delta)
 	if stage > 1:
 		_move_raider(delta)
 	_advance_lasers(delta)
@@ -199,7 +207,7 @@ func step(delta: float, move: float, firing: bool, fire_interval := LASER_INTERV
 		raider.clear()
 		return
 	for alien in fleet:
-		if alien.rect.end.y >= DEFENSE:
+		if not alien.get("diving", false) and alien.rect.end.y >= DEFENSE:
 			_lose("La flota cruzó la línea de defensa.")
 			return
 
@@ -211,14 +219,49 @@ func _move_fleet(delta: float) -> void:
 	var stride := direction * fleet_speed() * delta
 	var bounce := false
 	for alien in fleet:
-		if alien.rect.position.x + stride < 22 or alien.rect.end.x + stride > FIELD.x - 22:
+		var box: Rect2 = alien.get("home", alien.rect) if alien.get("diving", false) else alien.rect
+		if box.position.x + stride < 22 or box.end.x + stride > FIELD.x - 22:
 			bounce = true
 			break
 	if bounce:
 		direction *= -1
-	var shift := Vector2(0, 19) if bounce else Vector2(stride, 0)
+	var shift := Vector2(0, 16 if stage == 5 else 19) if bounce else Vector2(stride, 0)
 	for alien in fleet:
-		alien.rect.position += shift
+		if alien.get("diving", false):
+			alien.home.position += shift
+		else:
+			alien.rect.position += shift
+
+
+func _move_divers(delta: float) -> void:
+	dive_timer -= delta
+	if dive_timer <= 0.0 and not fleet.any(func(alien): return alien.get("diving", false)):
+		var candidates := fleet.filter(func(alien): return alien.get("diver", false))
+		if not candidates.is_empty():
+			var chosen: Dictionary = candidates[dive_cursor % candidates.size()]
+			dive_cursor += 1
+			chosen.diving = true
+			chosen.home = chosen.rect
+			chosen.dive_age = 0.0
+			chosen.shot_done = false
+			chosen.dive_side = -1.0 if dive_cursor % 2 == 0 else 1.0
+			dive_timer = 2.0
+	for alien in fleet:
+		if not alien.get("diving", false):
+			continue
+		alien.dive_age += delta
+		var t: float = minf(alien.dive_age / 3.8, 1.0)
+		var home: Rect2 = alien.home
+		var bend: float = sin(t * TAU) * alien.dive_side * 135.0
+		alien.rect.position = Vector2(clampf(home.position.x + bend, 22.0, FIELD.x - home.size.x - 22.0), home.position.y + sin(t * PI) * maxf(0.0, minf(215.0, 340.0 - home.position.y)))
+		if t >= 0.48 and not alien.shot_done:
+			# Keep a minimum reaction window when the formation has descended.
+			if alien.rect.end.y <= DIVE_SHOT_LINE:
+				bombs.append(Rect2(alien.rect.get_center().x - 4, alien.rect.end.y, 8, 15))
+			alien.shot_done = true
+		if t >= 1.0:
+			alien.rect = home
+			alien.diving = false
 
 
 func _fleet_fire(delta: float) -> void:
@@ -228,7 +271,11 @@ func _fleet_fire(delta: float) -> void:
 		return
 	var front := {}
 	for alien in fleet:
-		front[alien.column] = alien.rect
+		if not alien.get("diving", false):
+			front[alien.column] = alien.rect
+	if front.is_empty():
+		bomb_delay = 0.5
+		return
 	var shooters := front.values()
 	var source: Rect2 = shooters[rng.randi_range(0, shooters.size() - 1)]
 	bombs.append(Rect2(source.get_center().x - 4, source.end.y, 8, 15))
@@ -266,7 +313,7 @@ func _reset_raider() -> void:
 
 
 func _next_raider_delay(initial: bool) -> float:
-	if stage == 4:
+	if stage >= 4:
 		return rng.randf_range(3.2, 6.0) if initial else rng.randf_range(6.8, 10.9)
 	return rng.randf_range(4.0, 8.0) if initial else rng.randf_range(9.0, 15.0)
 
@@ -314,7 +361,7 @@ func _advance_lasers(delta: float) -> void:
 		else:
 			fleet.erase(hit)
 			_record_fleet_kill()
-			score += (4 - int(hit.row)) * 10
+			score += maxi(1, 4 - int(hit.row)) * 10
 			alien_destroyed.emit()
 
 
