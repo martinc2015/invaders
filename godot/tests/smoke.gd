@@ -39,72 +39,87 @@ func _hit_fleet_target(wave: Level) -> void:
 	wave._advance_lasers(1.0 / 60.0)
 
 
-func _check_adaptive_final_wave() -> void:
-	var fast := Level.new()
-	var slow := Level.new()
-	fast.reset(4)
-	slow.reset(4)
-	fast.score = 90000
-	var bonus_box := Rect2(20, 25, 56, 24)
-	fast.raider = {"rect": bonus_box, "raider": true, "row": 0}
-	fast.lasers.append(Rect2(Vector2(40, 35), Vector2(6, 17)))
-	fast._advance_lasers(1.0 / 60.0)
-	_check(fast.score == 91000 and fast.fleet.size() == 32 and not fast.final_wave_pressure,
-		"puntaje alto y derribo de nave bonus no activan la presión del nivel 4")
-	fast.bomb_delay = 90.0
-	fast.raider_arrival = 90.0
-	slow.bomb_delay = 90.0
-	slow.raider_arrival = 90.0
+func _pressure_wave(frames_between_kills: int) -> Level:
+	var wave := Level.new()
+	wave.reset(4)
+	wave.bomb_delay = 90.0
+	wave.raider_arrival = 90.0
+	# On each trial the same positions are shot; only the pace changes.
 	for index in range(8):
-		if index > 0:
-			_advance(fast, 59)
-			_advance(slow, 66)
-		if index == 7:
-			_check(not fast.final_wave_pressure, "siete derribos rápidos no alcanzan para activar la presión")
-		_hit_fleet_target(fast)
-		_hit_fleet_target(slow)
-	_check(fast.fleet.size() == 24 and slow.fleet.size() == 24 and fast.final_wave_pressure
-		and not slow.final_wave_pressure, "ocho derribos en 7,5 s activan solo el ritmo rápido")
-	_check(is_equal_approx(fast.fleet_speed(), slow.fleet_speed() * 1.15),
-		"la formación acelerada se mueve 15% más rápido que la misma formación normal")
+		_hit_fleet_target(wave)
+		_advance(wave, frames_between_kills)
+	return wave
+
+
+func _check_adaptive_final_wave() -> void:
+	var fast := _pressure_wave(25)
+	var steady := _pressure_wave(55)
+	var slow := _pressure_wave(105)
+	_check(fast.fleet.size() == 24 and steady.fleet.size() == 24 and slow.fleet.size() == 24
+		and fast.score == steady.score and steady.score == slow.score,
+		"las tres pruebas derriban la misma formación y suman lo mismo")
+	_check(fast.final_wave_pressure > steady.final_wave_pressure + 0.15
+		and steady.final_wave_pressure > slow.final_wave_pressure + 0.08,
+		"la misma cantidad de derribos produce tres ritmos distintos según el tiempo")
+	_check(fast.fleet_speed() > steady.fleet_speed() and steady.fleet_speed() > slow.fleet_speed(),
+		"la velocidad de la formación crece con el ritmo de derribo")
+	var gradual := Level.new()
+	gradual.reset(4)
+	gradual.bomb_delay = 90.0
+	gradual.raider_arrival = 90.0
+	for index in range(6):
+		_hit_fleet_target(gradual)
+		_advance(gradual, 24)
+	_check(gradual.final_wave_pressure > 0.15 and gradual.final_wave_pressure < 0.75,
+		"la dificultad ya cambia de forma gradual antes de ocho derribos")
+	var before := fast.final_wave_pressure
 	for touch in [false, true]:
 		fast.touch_mode = touch
 		slow.touch_mode = touch
-		fast.rng.seed = 44
-		slow.rng.seed = 44
-		fast.bomb_delay = 0.0
-		slow.bomb_delay = 0.0
-		fast._fleet_fire(0.0)
-		slow._fleet_fire(0.0)
-		_check(is_equal_approx(fast.bomb_delay, slow.bomb_delay * 0.84),
-			"la flota dispara más seguido conservando el ajuste por dispositivo")
-	fast.rng.seed = 44
-	slow.rng.seed = 44
+		fast.bomb_delay = 1.0
+		slow.bomb_delay = 1.0
+		fast._fleet_fire(0.2)
+		slow._fleet_fire(0.2)
+		_check(fast.bomb_delay < slow.bomb_delay,
+			"los disparos de la flota se adelantan con el ritmo rápido en ambos controles")
 	fast._reset_raider()
 	slow._reset_raider()
-	_check(is_equal_approx(fast.raider_arrival, slow.raider_arrival * 0.68),
-		"el siguiente cruce llega antes sin duplicar la nave bonus")
-	fast.rng.seed = 44
-	slow.rng.seed = 44
+	fast.raider_arrival = 1.0
+	slow.raider_arrival = 1.0
+	fast._move_raider(0.2)
+	slow._move_raider(0.2)
+	_check(fast.raider_arrival < slow.raider_arrival,
+		"la nave superior vuelve antes, sin generar dos naves a la vez")
 	for wave in [fast, slow]:
 		wave.raider = {"rect": Rect2(400, 25, 56, 24)}
-		wave.raider_reload = 0.0
-		var before: int = wave.bombs.size()
-		wave._move_raider(0.0)
-		_check(wave.bombs.size() == before + 1, "la nave superior dispara un proyectil por turno")
-	_check(is_equal_approx(fast.raider_reload, slow.raider_reload * 0.85),
-		"la nave superior también dispara más seguido con presión")
+		wave.raider_reload = 1.0
+		wave._move_raider(0.2)
+	_check(fast.raider_reload < slow.raider_reload, "la nave superior también dispara más seguido")
+	fast.raider.clear()
+	fast.raider_arrival = 90.0
+	fast.bomb_delay = 90.0
 	fast.phase = Level.Phase.RESPAWNING
-	_advance(fast, 90)
-	_check(fast.final_wave_pressure, "el ritmo no se reinicia al perder una vida")
+	_advance(fast, 60)
+	_check(is_equal_approx(fast.final_wave_pressure, before),
+		"la animación de reaparición no se cuenta como tiempo de juego")
+	fast.phase = Level.Phase.PLAYING
+	_advance(fast, 60 * 6)
+	_check(is_equal_approx(fast.final_wave_pressure, before) and fast.final_wave_pressure <= 1.0,
+		"si para de derribar naves, se conserva la dificultad alcanzada")
 	fast.reset(4)
-	_check(not fast.final_wave_pressure and fast.fleet.size() == 32,
-		"empezar una partida nueva recupera el ritmo normal")
+	fast.score = 90000
+	fast.raider = {"rect": Rect2(20, 25, 56, 24), "raider": true, "row": 0}
+	fast.lasers.append(Rect2(Vector2(40, 35), Vector2(6, 17)))
+	fast._advance_lasers(1.0 / 60.0)
+	_advance(fast, 90)
+	_check(fast.score == 91000 and fast.fleet.size() == 32 and fast.final_wave_pressure == 0.0,
+		"reiniciar limpia la presión; ni el puntaje ni derribar la nave bonus la suben")
 	for stage in range(1, 4):
 		fast.reset(stage)
 		for index in range(9):
 			_hit_fleet_target(fast)
-		_check(not fast.final_wave_pressure, "los niveles 1 a 3 siempre conservan su ritmo")
+		_advance(fast, 60)
+		_check(fast.final_wave_pressure == 0.0, "los niveles 1 a 3 siempre conservan su ritmo")
 
 
 func _run() -> void:
