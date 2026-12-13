@@ -2,9 +2,9 @@
 
 [Jugar en el navegador](https://martinc2015.github.io/invaders/)
 
-Arcade espacial de cinco niveles hecho en Godot 4 con el renderer Compatibility. Elegí **JUGAR** para empezar o **NIVELES** para volver a uno que ya hayas alcanzado. El navegador guarda los niveles desbloqueados.
+Arcade espacial de seis niveles hecho en Godot 4 con el renderer Compatibility. Elegí **JUGAR** para empezar o **NIVELES** para volver a uno que ya hayas alcanzado. El navegador guarda los niveles desbloqueados.
 
-Derribá toda la formación antes de que cruce la línea de defensa. Empezás con tres naves de reserva. Encadenar bajas rápidas hace que la flota acelere y dispare más seguido; la dificultad alcanzada se mantiene hasta el siguiente nivel. En el quinto nivel, tres pilotos salen de la formación en picada, disparan y vuelven a su puesto si sobreviven.
+Derribá toda la formación antes de que cruce la línea de defensa. Empezás con tres naves de reserva. Encadenar bajas rápidas hace que la flota acelere y dispare más seguido; la dificultad alcanzada se mantiene hasta el siguiente nivel. En el quinto y sexto nivel, pilotos salen de la formación en picada, disparan y vuelven a su puesto si sobreviven.
 
 | Acción | Teclado | Pantalla táctil |
 | --- | --- | --- |

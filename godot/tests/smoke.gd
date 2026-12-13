@@ -595,14 +595,25 @@ func _run() -> void:
 	level.fire()
 	_advance(level, 52)
 	game._physics_process(1.0 / 60.0)
-	_check(game.view == game.View.CREDITS and level.stage == 5 and game.credits_background.visible
+	_check(game.view == game.View.STAGE_CLEAR and level.stage == 5 and game.highest_unlocked == 5, "el sexto queda bloqueado hasta entrar")
+	game._physics_process(game.STAGE_CLEAR_TIME + 0.1)
+	_check(level.stage == 6 and level.fleet.size() == 48 and game.highest_unlocked == 6, "el sexto tiene 48 naves y se desbloquea al entrar")
+	_check(level.fleet.filter(func(alien): return alien.diver).size() == 5, "el sexto tiene cinco pilotos")
+	_check(game.art._in_verdant() and not game.art._in_eclipse(), "el sexto tiene paleta propia")
+	level.fleet = [{"rect": Rect2(418, 312, 49, 30), "row": 0, "column": 0}]
+	level.shields.clear()
+	level.laser_delay = 0.0
+	level.fire()
+	_advance(level, 52)
+	game._physics_process(1.0 / 60.0)
+	_check(game.view == game.View.CREDITS and level.stage == 6 and game.credits_background.visible
 		and game.credits_background.color == Color.BLACK and not game.next.visible,
-		"ganar el nivel 5 abre directamente un único texto sobre negro")
+		"ganar el nivel 6 abre directamente un único texto sobre negro")
 	_check(game.credit_lines.size() == 7 and game.credit_lines[0].text == "LA BATALLA HA TERMINADO"
 		and game.credit_lines[1].text == "La galaxia está a salvo... por ahora."
 		and game.credit_lines[2].text == "Miles de invasores fueron derrotados y, contra todo pronóstico, sobreviviste.",
 		"el principio del texto conserva el relato en su orden")
-	_check(game.credit_lines[3].text == "Completaste los 5 niveles"
+	_check(game.credit_lines[3].text == "Completaste los 6 niveles"
 		and game.credit_lines[4].text == ("Puntuación final: %06d" % level.score)
 		and game.credit_lines[5].text == "Que la fuerza y los FPS te acompañen."
 		and game.credit_lines[6].text.contains("no sos tan manco y ganaste!"),
@@ -632,7 +643,7 @@ func _run() -> void:
 	game.level_buttons[2].pressed.emit()
 	_check(game.view == game.View.LIVE and level.stage == 3 and level.score == 0 and level.lives == 3,
 		"elegir nivel 3 inicia una partida nueva sin restaurar el puntaje ni las reservas viejas")
-	_check(game.highest_unlocked == 5, "jugar un nivel anterior no vuelve a bloquear el quinto")
+	_check(game.highest_unlocked == 6, "jugar un nivel anterior no vuelve a bloquear el sexto")
 	await _key(KEY_ESCAPE, true)
 	await _key(KEY_ESCAPE, false)
 	await _key(KEY_DOWN, true)
@@ -640,7 +651,7 @@ func _run() -> void:
 	_check(game.get_viewport().gui_get_focus_owner() == game.pause_return, "las flechas enfocan Volver al menú")
 	await _key(KEY_ENTER, true)
 	await _key(KEY_ENTER, false)
-	_check(game.view == game.View.COVER and game.highest_unlocked == 5 and not game.pause_return.visible,
+	_check(game.view == game.View.COVER and game.highest_unlocked == 6 and not game.pause_return.visible,
 		"Volver al menú desde pausa conserva los niveles desbloqueados")
 	game.play.grab_focus()
 	await _key(KEY_ENTER, true)
