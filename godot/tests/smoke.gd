@@ -121,7 +121,7 @@ func _check_adaptive_early_waves() -> void:
 	for stage in range(1, 4):
 		var fast := _pressure_wave(25, stage)
 		var steady := _pressure_wave(55, stage)
-		var slow := _pressure_wave(180, stage)
+		var slow := _pressure_wave(198, stage)
 		_check(fast.score == steady.score and steady.score == slow.score
 			and fast.fleet.size() == steady.fleet.size() and steady.fleet.size() == slow.fleet.size(),
 			"nivel %d: mismos objetivos e idéntico puntaje" % stage)
@@ -174,6 +174,46 @@ func _check_adaptive_early_waves() -> void:
 			"nivel %d: una nueva partida no arrastra dificultad" % stage)
 
 
+func _check_pressure_sustain() -> void:
+	for stage in range(1, 5):
+		var wave := Level.new()
+		wave.reset(stage)
+		wave.bomb_delay = 90.0
+		wave.raider_arrival = 90.0
+		var speed_gain: Array[float] = []
+		var cadence_gain: Array[float] = []
+		var phases: Array[float] = []
+		for i in range(18):
+			_hit_fleet_target(wave)
+			_advance(wave, 43)
+			if i + 1 in [6, 12, 18]:
+				phases.append(wave.final_wave_pressure)
+				var base: float = (55.0 + (i + 1) * 3.2) * Level.FLEET_SPEED[stage - 1]
+				speed_gain.append(wave.fleet_speed() / base - 1.0)
+				wave.bomb_delay = 1.0
+				wave._fleet_fire(0.2)
+				cadence_gain.append((1.0 - wave.bomb_delay) / 0.2 - 1.0)
+				wave.bomb_delay = 90.0
+		_check(phases.size() == 3 and phases[0] > 0.20 and phases[1] > phases[0] + 0.10 and phases[2] > phases[1] + 0.06,
+			"nivel %d: la racha rápida aumenta la presión más de una vez" % stage)
+		_check(speed_gain[0] > 0.08 and speed_gain[2] > 0.19 and speed_gain[2] > speed_gain[1] + 0.01,
+			"nivel %d: la velocidad aumenta de forma perceptible y repetida" % stage)
+		_check(cadence_gain[0] > 0.06 and cadence_gain[2] > 0.14 and cadence_gain[2] > cadence_gain[1] + 0.01,
+			"nivel %d: la frecuencia de disparos sube de forma perceptible y repetida" % stage)
+		var earned := wave.final_wave_pressure
+		var accrued := wave._sustained_pressure
+		_advance(wave, 180)
+		_check(wave.final_wave_pressure == earned and wave._sustained_pressure == accrued,
+			"nivel %d: esperar sin bajas no suma ni resta dificultad" % stage)
+		wave.phase = Level.Phase.WON
+		if stage < 4:
+			_check(wave.next_stage() and wave._sustained_pressure == 0.0 and wave.final_wave_pressure == 0.0,
+				"nivel %d: al avanzar, se reinicia también la presión acumulada" % stage)
+		wave.reset(stage)
+		_check(wave._sustained_pressure == 0.0 and wave.final_wave_pressure == 0.0,
+			"nivel %d: una partida nueva no hereda acumulación" % stage)
+
+
 func _check_pressure_pause(game: Control) -> void:
 	var level: Level = game.level
 	game._start(1)
@@ -189,6 +229,7 @@ func _check_pressure_pause(game: Control) -> void:
 func _run() -> void:
 	_check_adaptive_final_wave()
 	_check_adaptive_early_waves()
+	_check_pressure_sustain()
 	var game: Control = load("res://main.tscn").instantiate()
 	root.add_child(game)
 	await process_frame

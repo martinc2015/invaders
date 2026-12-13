@@ -16,16 +16,19 @@ const FIRST_BOMB_DELAY := [1.2, 1.0, 0.88, 0.82]
 const BOMB_CADENCE := [Vector2(1.0, 1.27), Vector2(0.80, 1.04), Vector2(0.72, 0.92), Vector2(0.67, 0.87)]
 const BLAST_TIME := 0.32
 # Estimate recent fleet kills per active second. A single kill adds only a
-# small amount. Only a faster streak can raise the pressure already earned.
+# small amount. Sustained fast kills can raise the pressure more than once.
 const PRESSURE_MEMORY := 4.0
-const PRESSURE_LOW_RATE := 0.65
-const PRESSURE_HIGH_RATE := 1.95
-const PRESSURE_FLEET_SPEED := 1.15
-const PRESSURE_BOMB_INTERVAL := 0.84
+const PRESSURE_LOW_RATE := 0.45
+const PRESSURE_HIGH_RATE := 1.40
+const PRESSURE_FLEET_SPEED := 1.40
+const MOBILE_PRESSURE_FLEET_SPEED := 1.21
+const PRESSURE_BOMB_INTERVAL := 0.73
+const MOBILE_PRESSURE_BOMB_INTERVAL := 0.81
 const PRESSURE_RAIDER_INTERVAL := 0.85
 const PRESSURE_RAIDER_GAP := 0.68
 ## Full pressure in the finale, with a gentler ramp in the opening waves.
-const EARLY_PRESSURE_SCALE := [0.45, 0.60, 0.75, 1.0]
+const EARLY_PRESSURE_SCALE := [0.62, 0.74, 0.87, 1.0]
+const PRESSURE_SUSTAIN_GAIN := 0.055
 const RAIDER_AWARD := 1000
 const RAIDER_POPUP_TIME := 0.90
 const SHIP_SIZE := Vector2(52, 29)
@@ -67,6 +70,7 @@ var final_hit := false
 var rng := RandomNumberGenerator.new()
 var final_wave_pressure := 0.0
 var _fleet_kill_rate := 0.0
+var _sustained_pressure := 0.0
 
 
 func reset(start_stage: int = 1) -> void:
@@ -88,6 +92,7 @@ func _load_wave() -> void:
 	phase = Phase.PLAYING
 	final_wave_pressure = 0.0
 	_fleet_kill_rate = 0.0
+	_sustained_pressure = 0.0
 	raider.clear()
 	raider_arrival = _next_raider_delay(true) if stage > 1 else 0.0
 	raider_reload = 0.0
@@ -149,7 +154,8 @@ func _fleet_columns() -> int:
 func fleet_speed() -> float:
 	var initial_size := 4 * _fleet_columns()
 	var baseline: float = (55.0 + (initial_size - fleet.size()) * 3.2) * FLEET_SPEED[stage - 1]
-	return baseline * lerpf(1.0, PRESSURE_FLEET_SPEED, final_wave_pressure * EARLY_PRESSURE_SCALE[stage - 1])
+	var speed_limit := MOBILE_PRESSURE_FLEET_SPEED if touch_mode else PRESSURE_FLEET_SPEED
+	return baseline * lerpf(1.0, speed_limit, final_wave_pressure * EARLY_PRESSURE_SCALE[stage - 1])
 
 
 func fire(interval := LASER_INTERVAL) -> void:
@@ -216,7 +222,8 @@ func _move_fleet(delta: float) -> void:
 
 
 func _fleet_fire(delta: float) -> void:
-	bomb_delay -= delta / lerpf(1.0, PRESSURE_BOMB_INTERVAL, final_wave_pressure * EARLY_PRESSURE_SCALE[stage - 1])
+	var interval_limit := MOBILE_PRESSURE_BOMB_INTERVAL if touch_mode else PRESSURE_BOMB_INTERVAL
+	bomb_delay -= delta / lerpf(1.0, interval_limit, final_wave_pressure * EARLY_PRESSURE_SCALE[stage - 1])
 	if bomb_delay > 0.0:
 		return
 	var front := {}
@@ -314,8 +321,9 @@ func _advance_lasers(delta: float) -> void:
 func _record_fleet_kill() -> void:
 	_fleet_kill_rate += 1.0 / PRESSURE_MEMORY
 	var target := smoothstep(PRESSURE_LOW_RATE, PRESSURE_HIGH_RATE, _fleet_kill_rate)
+	_sustained_pressure = minf(1.0, _sustained_pressure + target * PRESSURE_SUSTAIN_GAIN)
 	# Preserve the highest pressure reached even if the player slows down.
-	final_wave_pressure = maxf(final_wave_pressure, target)
+	final_wave_pressure = maxf(final_wave_pressure, target * 0.55 + _sustained_pressure * 0.45)
 
 
 func _advance_bombs(delta: float) -> void:
