@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from stamp_version import MARKER, fingerprint_loader, fingerprint_pack, stamp, version_for
+from stamp_version import EDITOR_END, EDITOR_START, MARKER, fingerprint_loader, fingerprint_pack, stamp, version_for
 
 
 class VersionTest(unittest.TestCase):
@@ -61,3 +61,19 @@ class VersionTest(unittest.TestCase):
 
     def test_loader_must_be_a_local_fingerprinted_filename(self):
         self.assertIn('window.invadersLoader = ""', stamp(MARKER, "1.047", self.now, loader="https://elsewhere.invalid/file.js"))
+
+
+    def test_campaign_and_author_outputs_are_distinct(self):
+        controls = '<button id="map-import">Importar JSON</button>'
+        template = f'{MARKER}{EDITOR_START}{controls}{EDITOR_END}'
+        campaign = stamp(template, "1.048", self.now)
+        editor = stamp(template, "1.048", self.now, author_page=True)
+        self.assertNotIn(controls, campaign)
+        self.assertIn(controls, editor)
+        self.assertIn('window.invadersAuthorPage = false', campaign)
+        self.assertIn('window.invadersAuthorPage = true', editor)
+
+    def test_unpaired_author_marker_cannot_ship(self):
+        for template in (MARKER + EDITOR_START, MARKER + EDITOR_END, MARKER + EDITOR_END + EDITOR_START):
+            with self.assertRaises(ValueError):
+                stamp(template, "1.048", self.now)

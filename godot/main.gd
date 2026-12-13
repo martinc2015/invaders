@@ -235,6 +235,9 @@ func _ready() -> void:
 	if web != null and web.invadersEditorEnabled != null:
 		editor_access = bool(web.invadersEditorEnabled())
 	if editor_access:
+		if web != null:
+			editor_callback = JavaScriptBridge.create_callback(_open_editor_from_web)
+			web.invadersEditor = editor_callback
 		editor = MapEditor.new()
 		add_child(editor)
 		editor.hide()
@@ -619,6 +622,9 @@ func _open_editor() -> void:
 
 func _close_editor() -> void:
 	if view == View.EDITOR:
+		if web != null and web.invadersLeaveEditor != null:
+			web.invadersLeaveEditor()
+			return
 		_show(View.COVER)
 		editor_menu.grab_focus()
 
@@ -1024,8 +1030,6 @@ func _register_web() -> void:
 	web.invadersPlay = play_callback
 	levels_callback = JavaScriptBridge.create_callback(_open_levels_from_web)
 	web.invadersLevels = levels_callback
-	editor_callback = JavaScriptBridge.create_callback(_open_editor_from_web)
-	web.invadersEditor = editor_callback
 	fullscreen_exit_callback = JavaScriptBridge.create_callback(_pause_after_fullscreen_exit)
 	web.invadersFullscreenExit = fullscreen_exit_callback
 	credits_place_callback = JavaScriptBridge.create_callback(_city_from_web)
@@ -1062,10 +1066,6 @@ func _sync_web_play() -> void:
 	if web.invadersSetLevelsBounds != null:
 		var bounds := levels_menu.get_global_rect()
 		web.invadersSetLevelsBounds(view == View.COVER, bounds.position.x / size.x, bounds.position.y / size.y,
-			bounds.size.x / size.x, bounds.size.y / size.y)
-	if web.invadersSetEditorBounds != null:
-		var bounds := editor_menu.get_global_rect()
-		web.invadersSetEditorBounds(view == View.COVER and editor_access, bounds.position.x / size.x, bounds.position.y / size.y,
 			bounds.size.x / size.x, bounds.size.y / size.y)
 
 

@@ -13,6 +13,8 @@ from zoneinfo import ZoneInfo
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ".github/workflows/version-deploy.yml"
 MARKER = "<!-- INVADERS_BUILD_METADATA -->"
+EDITOR_START = "<!-- INVADERS_EDITOR_CONTROLS_START -->"
+EDITOR_END = "<!-- INVADERS_EDITOR_CONTROLS_END -->"
 CORDOBA = ZoneInfo("America/Argentina/Cordoba")
 
 
@@ -34,13 +36,22 @@ def count_releases():
     return int(git("rev-list", "--first-parent", "--count", f"{anchor}..HEAD"))
 
 
-def stamp(html, version, now, author="", pack="", loader=""):
+def stamp(html, version, now, author="", pack="", loader="", *, author_page=False):
     if html.count(MARKER) != 1:
         raise ValueError("Expected one build metadata marker in index.html")
+    if EDITOR_START in html or EDITOR_END in html:
+        if html.count(EDITOR_START) != 1 or html.count(EDITOR_END) != 1:
+            raise ValueError("Expected one pair of editor control markers")
+        before, rest = html.split(EDITOR_START, 1)
+        if EDITOR_END not in rest:
+            raise ValueError("Editor control markers are in the wrong order")
+        controls, after = rest.split(EDITOR_END, 1)
+        html = before + (controls if author_page else "") + after
     author = author.strip()
     local = now.astimezone(CORDOBA)
     values = {
         "invadersBuildVersion": version,
+        "invadersAuthorPage": author_page,
         "invadersPublishedText": local.strftime("%d/%m/%Y - %H:%M hs") + " (Córdoba AR)",
         "invadersCommitLogin": author if re.fullmatch(r"[A-Za-z0-9-]{1,39}", author) else "",
         "invadersMainPack": pack if re.fullmatch(r"index-[a-f0-9]{16}\.pck", pack) else "",
@@ -76,9 +87,10 @@ def main():
     now = datetime.now(CORDOBA)
     pack = fingerprint_pack(args.input.parent, args.output)
     loader = fingerprint_loader(args.input.parent, args.output)
-    out = stamp(source, version, now, os.environ.get("INVADERS_COMMIT_LOGIN", ""), pack, loader)
-    (args.output / "index.html").write_text(out, encoding="utf-8")
-    (args.output / "editor.html").write_text(out, encoding="utf-8")
+    publisher = os.environ.get("INVADERS_COMMIT_LOGIN", "")
+    for filename, author_page in (("index.html", False), ("editor.html", True)):
+        out = stamp(source, version, now, publisher, pack, loader, author_page=author_page)
+        (args.output / filename).write_text(out, encoding="utf-8")
     print(f"Órbita Cero {version}, {now.isoformat(timespec='seconds')}")
 
 
