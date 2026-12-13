@@ -53,18 +53,18 @@ func bonus_coin() -> void:
 		coin.play()
 
 
-func beam_start() -> void:
-	if sound_on:
-		tractor.play()
+func beam_start(from_position: float = 0.0) -> void:
+	if sound_on and from_position < tractor.stream.get_length():
+		tractor.play(from_position)
 
 
 func beam_stop() -> void:
 	tractor.stop()
 
 
-func capture_sound() -> void:
-	if sound_on:
-		capture.play()
+func capture_sound(from_position: float = 0.0) -> void:
+	if sound_on and from_position < capture.stream.get_length():
+		capture.play(from_position)
 
 
 func sync_beam(active: bool, paused: bool) -> void:

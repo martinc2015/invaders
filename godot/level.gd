@@ -265,7 +265,17 @@ func _move_fleet(delta: float) -> void:
 			break
 	if bounce:
 		direction *= -1
-	var shift := Vector2(0, (10 if touch_mode else 13) if stage == 7 else ((15 if stage == 6 else 16) if stage >= 5 else 19)) if bounce else Vector2(stride, 0)
+	var descent := 19
+	match stage:
+		3:
+			descent = 17 if touch_mode else 19
+		5:
+			descent = 16
+		6:
+			descent = 15
+		7:
+			descent = 10 if touch_mode else 13
+	var shift := Vector2(0, descent) if bounce else Vector2(stride, 0)
 	for alien in fleet:
 		if alien.get("diving", false):
 			alien.home.position += shift

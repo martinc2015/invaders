@@ -119,7 +119,7 @@ func _ready() -> void:
 	level.player_hit.connect(_on_player_hit)
 	level.beam_opened.connect(audio.beam_start)
 	level.beam_closed.connect(audio.beam_stop)
-	level.ship_captured.connect(audio.capture_sound)
+	level.ship_captured.connect(_on_ship_captured)
 
 	title = _label("ÓRBITA CERO", 105, WHITE)
 	var title_font := FontVariation.new()
@@ -637,6 +637,11 @@ func _sync_music() -> void:
 	audio.sync_music(view in [View.COVER, View.LIVE, View.STAGE_CLEAR, View.RESULT, View.CREDITS, View.LEVELS],
 		view == View.PAUSED, mobile_web)
 	audio.sync_beam(view == View.LIVE, view == View.PAUSED)
+	if audio.sound_on and view == View.LIVE:
+		if level.phase == Level.Phase.PLAYING and not level.beam_pilot.is_empty() and not audio.tractor.playing:
+			audio.beam_start(level.beam_age)
+		elif level.phase == Level.Phase.RESPAWNING and level.capture_loss and not audio.capture.playing:
+			audio.capture_sound(level.death_elapsed)
 
 
 func _toggle_audio() -> void:
@@ -770,6 +775,11 @@ func _clear_input() -> void:
 func _on_player_hit() -> void:
 	_clear_input()
 	audio.explosion()
+
+
+func _on_ship_captured() -> void:
+	_clear_input()
+	audio.capture_sound()
 
 
 func _held(action: String) -> bool:

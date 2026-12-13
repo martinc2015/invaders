@@ -328,12 +328,83 @@ func _check_tractor_wave() -> void:
 	_check(wave.beam_pilot.is_empty() and not wave.capture_loss and wave.shields.size() > 0, "reiniciar en otro nivel limpia captura y recupera la disposición de ese nivel")
 
 
+func _check_mobile_descent() -> void:
+	var wave := Level.new()
+	for mobile in [false, true]:
+		wave.touch_mode = mobile
+		for stage in range(1, Level.LAST_STAGE + 1):
+			wave.reset(stage)
+			wave.direction = -1
+			wave.fleet[0].rect.position.x = 22.0
+			var original: float = wave.fleet[0].rect.position.y
+			wave._move_fleet(1.0 / 60.0)
+			var expected: int = [19, 19, 17 if mobile else 19, 19, 16, 15, 10 if mobile else 13][stage - 1]
+			_check(wave.direction == 1 and wave.fleet[0].rect.position.y == original + expected,
+				"descenso esperado en nivel %s (%s)" % [stage, "celu" if mobile else "escritorio"])
+
+
+func _check_capture_input_and_audio(game: Control) -> void:
+	game._start(7)
+	var wave: Level = game.level
+	wave.bomb_delay = 90.0
+	_start_tractor_test(wave)
+	wave._move_tractor(Level.BEAM_WARNING + 0.04)
+	await _key(KEY_RIGHT, true)
+	await _key(KEY_SPACE, true)
+	_check(game._held("right") and game._held("fire"), "movimiento y disparo sostenidos antes de la captura")
+	game.mute.pressed.emit()
+	_check(not game.audio.tractor.playing, "silenciar corta el rayo activo")
+	game.mute.pressed.emit()
+	_check(game.audio.tractor.playing and not game.audio.tractor.stream_paused, "el mismo rayo vuelve a sonar al habilitar el audio")
+	game._toggle_pause()
+	game.mute.pressed.emit()
+	game.mute.pressed.emit()
+	_check(not game.audio.tractor.playing, "reactivar sonido en pausa no dispara el efecto")
+	game._toggle_pause()
+	_check(game.audio.tractor.playing and not game.audio.tractor.stream_paused, "reanudación recupera el rayo que fue silenciado en pausa")
+	await _key(KEY_RIGHT, true)
+	await _key(KEY_SPACE, true)
+	game._hold_mouse("left", true)
+	game.held_touch[1] = "right"
+	game.mobile_nudge = 1.0
+	game.mobile_nudge_time = 0.2
+	wave._move_tractor(Level.BEAM_HOLD)
+	_check(wave.capture_loss and wave.lives == 2 and game.audio.capture.playing and not game.audio.tractor.playing,
+		"abducción pierde una reserva y cambia del rayo al efecto de captura")
+	_check(game.held_keys.is_empty() and game.held_touch.is_empty() and game.held_mouse.is_empty()
+		and game.mobile_nudge == 0.0 and game.mobile_nudge_time == 0.0, "abducción limpia todos los controles")
+	await _key(KEY_RIGHT, false)
+	await _key(KEY_SPACE, false)
+	_advance(wave, 12)
+	game.mute.pressed.emit()
+	game.mute.pressed.emit()
+	_check(game.audio.capture.playing and not game.audio.tractor.playing, "reactivar audio durante el ascenso solo recupera la captura")
+	_advance(wave, 43)
+	game.mute.pressed.emit()
+	game.mute.pressed.emit()
+	_check(not game.audio.capture.playing and not game.audio.tractor.playing, "no reinicia un efecto que ya terminó")
+	_advance(wave, 45)
+	var x := wave.ship.position.x
+	for i in range(15):
+		game._physics_process(1.0 / 60.0)
+	_check(wave.phase == Level.Phase.PLAYING and wave.ship.position.x == x and wave.lasers.is_empty(),
+		"al reaparecer no se mueve ni dispara sin entrada nueva")
+	await _key(KEY_RIGHT, true)
+	game._physics_process(1.0 / 60.0)
+	await _key(KEY_SPACE, true)
+	_check(wave.ship.position.x > x and not wave.lasers.is_empty(), "al reaparecer responde a mover y disparar de nuevo")
+	await _key(KEY_RIGHT, false)
+	await _key(KEY_SPACE, false)
+	game._show(game.View.COVER)
+
+
 func _run() -> void:
 	_check_adaptive_final_wave()
 	_check_adaptive_early_waves()
 	_check_pressure_sustain()
 	_check_fifth_wave()
 	_check_tractor_wave()
+	_check_mobile_descent()
 	var game: Control = load("res://main.tscn").instantiate()
 	root.add_child(game)
 	await process_frame
@@ -350,6 +421,7 @@ func _run() -> void:
 	game.audio.capture_sound()
 	_check(not game.audio.capture.playing, "la captura respeta el botón de sonido")
 	game.audio.sound_on = true
+	await _check_capture_input_and_audio(game)
 	var level: Level = game.level
 	_check(game.levels_menu.visible, "Niveles aparece en la portada")
 	_check(is_equal_approx(game.levels_menu.position.x, game.play.position.x)
