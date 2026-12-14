@@ -45,7 +45,10 @@ var cover_scale := 1.0
 var elapsed := 0.0
 var reuse_space := false
 var space_layer: SpaceLayer
+var mobile_space_buffer: SubViewport
+var mobile_space_painter: SpaceLayer
 var cached_space_size := Vector2.ZERO
+var cached_space_pixels := Vector2i.ZERO
 var cached_space_opening := false
 var cached_space_stage := -1
 var stars: Array[Vector3] = []
@@ -145,6 +148,18 @@ func _glow(center: Color, edge: Color, origin: Vector2) -> GradientTexture2D:
 
 func enable_mobile_rendering() -> void:
 	reuse_space = true
+	# Keep the existing mobile backdrop at the canvas resolution, but flatten
+	# it once so WebGL does not blend all the static layers on every frame.
+	mobile_space_buffer = SubViewport.new()
+	mobile_space_buffer.world_2d = World2D.new()
+	mobile_space_buffer.disable_3d = true
+	mobile_space_buffer.gui_disable_input = true
+	mobile_space_buffer.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(mobile_space_buffer)
+	mobile_space_painter = SpaceLayer.new()
+	mobile_space_painter.texture_filter = TEXTURE_FILTER_NEAREST
+	mobile_space_painter.paint = _draw_mobile_space
+	mobile_space_buffer.add_child(mobile_space_painter)
 	space_layer = SpaceLayer.new()
 	space_layer.show_behind_parent = true
 	space_layer.paint = _draw_cached_space
@@ -157,10 +172,17 @@ func _process(delta: float) -> void:
 		var stage := 0 if opening or level == null else level.stage
 		if stage != 0 and level.custom_map:
 			stage = level.custom_background
-		if screen != cached_space_size or opening != cached_space_opening or stage != cached_space_stage:
+		var pixels := DisplayServer.window_get_size().max(Vector2i(2, 2))
+		if (screen != cached_space_size or pixels != cached_space_pixels
+				or opening != cached_space_opening or stage != cached_space_stage):
 			cached_space_size = screen
+			cached_space_pixels = pixels
 			cached_space_opening = opening
 			cached_space_stage = stage
+			mobile_space_buffer.size = pixels
+			mobile_space_buffer.canvas_transform = Transform2D(0.0, Vector2(pixels) / screen, 0.0, Vector2.ZERO)
+			mobile_space_painter.queue_redraw()
+			mobile_space_buffer.render_target_update_mode = SubViewport.UPDATE_ONCE
 			space_layer.queue_redraw()
 	queue_redraw()
 
@@ -203,6 +225,10 @@ func _in_verdant() -> bool:
 
 
 func _draw_cached_space(target: Node2D) -> void:
+	target.draw_texture_rect(mobile_space_buffer.get_texture(), Rect2(Vector2.ZERO, screen), false)
+
+
+func _draw_mobile_space(target: Node2D) -> void:
 	_draw_space(target, 0.0)
 
 
