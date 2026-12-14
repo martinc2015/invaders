@@ -564,6 +564,7 @@ func _show(next_view: View) -> void:
 	if view == View.CREDITS and next_view != View.CREDITS and web != null and web.invadersCancelCityLookup != null:
 		web.invadersCancelCityLookup()
 	view = next_view
+	art.reset_motion()
 	_sync_music()
 	_clear_input()
 	var cover := view == View.COVER
@@ -893,6 +894,7 @@ func _physics_process(delta: float) -> void:
 	if mobile_web and move == 0.0 and held_touch.is_empty() and mobile_nudge_time > 0.0:
 		move = mobile_nudge
 	mobile_nudge_time = maxf(0.0, mobile_nudge_time - delta)
+	art.remember_motion(delta)
 	level.step(delta, move, _held("fire") or mobile_web, MOBILE_LASER_INTERVAL if mobile_web else Level.LASER_INTERVAL)
 	_update_hud()
 	if level.phase == Level.Phase.LOST or level.phase == Level.Phase.WON:

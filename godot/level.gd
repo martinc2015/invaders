@@ -24,6 +24,8 @@ const BEAM_HOLD := 0.34
 const BEAM_HALF_WIDTH := 53.0
 const CAPTURE_TRAVEL := 0.79
 const DIVE_SHOT_LINE := 388.0
+const LASER_SPEED := 655.0
+const BOMB_SPEED := 220.0
 const BLAST_TIME := 0.32
 # Estimate recent fleet kills per active second. A single kill adds only a
 # small amount. Sustained fast kills can raise the pressure more than once.
@@ -508,7 +510,7 @@ func _first_impact(shot: Rect2, travel: float, targets: Array[Dictionary]) -> Di
 func _advance_lasers(delta: float) -> void:
 	if lasers.is_empty():
 		return
-	var travel := -655.0 * delta
+	var travel := -LASER_SPEED * delta
 	# Build in the same order as before (shields, fleet, raider) so ties are stable.
 	var targets := shields.duplicate()
 	targets.append_array(fleet)
@@ -557,7 +559,7 @@ func _record_fleet_kill() -> void:
 func _advance_bombs(delta: float) -> void:
 	if bombs.is_empty():
 		return
-	var travel := 220.0 * delta
+	var travel := BOMB_SPEED * delta
 	var targets := shields.duplicate()
 	if immunity <= 0.0:
 		targets.append({"rect": ship, "player": true})

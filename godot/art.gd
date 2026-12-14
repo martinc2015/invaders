@@ -43,6 +43,19 @@ var field_aspect := 1.0
 var cover_focus := Vector2(0.49, 0.48)
 var cover_scale := 1.0
 var elapsed := 0.0
+var motion_phase := -1
+var motion_step := 0.0
+var draw_fraction := 1.0
+var previous_ship := Rect2()
+var previous_raider := Rect2()
+var previous_fleet := PackedVector2Array()
+var existing_lasers: Dictionary[Rect2, bool] = {}
+var existing_bombs: Dictionary[Rect2, bool] = {}
+var blast_ring: ImageTexture
+var drifting_stars: Array[ArrayMesh] = []
+var drifting_stars_area := Vector2.ZERO
+var shield_mesh: ArrayMesh
+var shield_mesh_count := -1
 var reuse_space := false
 var space_layer: SpaceLayer
 var mobile_space_buffer: SubViewport
@@ -70,6 +83,8 @@ var sky: GradientTexture2D
 
 func _ready() -> void:
 	texture_filter = TEXTURE_FILTER_NEAREST
+	blast_ring = _make_blast_ring()
+	previous_fleet.resize(256)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 670031
 	for index in range(185):
@@ -166,6 +181,62 @@ func enable_mobile_rendering() -> void:
 	add_child(space_layer)
 
 
+func _make_blast_ring() -> ImageTexture:
+	# A reusable antialiased mask instead of generating arc geometry for
+	# every active explosion on every redraw.
+	const SIZE := 96
+	const RADIUS := 44.0
+	var pixels := Image.create_empty(SIZE, SIZE, false, Image.FORMAT_RGBA8)
+	for y in range(SIZE):
+		for x in range(SIZE):
+			var offset := Vector2(x + 0.5, y + 0.5) - Vector2.ONE * SIZE * 0.5
+			var coverage := 1.0 - smoothstep(1.15, 2.0, absf(offset.length() - RADIUS))
+			pixels.set_pixel(x, y, Color(1.0, 1.0, 1.0, coverage))
+	return ImageTexture.create_from_image(pixels)
+
+
+func _draw_blast_ring(center: Vector2, radius: float, tint: Color) -> void:
+	var extent := Vector2.ONE * (radius * 96.0 / 44.0)
+	draw_texture_rect(blast_ring, Rect2(center - extent * 0.5, extent), false, tint)
+
+
+func reset_motion() -> void:
+	shield_mesh_count = -1
+	motion_phase = -1
+	draw_fraction = 1.0
+
+
+func remember_motion(delta: float) -> void:
+	# Read-only visual snapshot. Collisions and all timing use Level unchanged.
+	motion_phase = level.phase
+	motion_step = delta
+	if motion_phase != Level.Phase.PLAYING:
+		return
+	previous_ship = level.ship
+	previous_raider = level.raider.get("rect", Rect2())
+	if not level.custom_map:
+		for alien in level.fleet:
+			previous_fleet[int(alien.row) * 32 + int(alien.column)] = alien.rect.position
+	existing_lasers.clear()
+	for shot in level.lasers:
+		existing_lasers[Rect2(shot.position + Vector2(0.0, -Level.LASER_SPEED * delta), shot.size)] = true
+	existing_bombs.clear()
+	for shot in level.bombs:
+		existing_bombs[Rect2(shot.position + Vector2(0.0, Level.BOMB_SPEED * delta), shot.size)] = true
+
+
+func _visual_alien(alien: Dictionary) -> Rect2:
+	var box: Rect2 = alien.rect
+	if motion_phase == Level.Phase.PLAYING and draw_fraction < 1.0 and not level.custom_map:
+		var key := int(alien.row) * 32 + int(alien.column)
+		box.position = previous_fleet[key].lerp(box.position, draw_fraction)
+	return box
+
+
+func _visual_age(age: float) -> float:
+	return maxf(0.0, age - motion_step * (1.0 - draw_fraction))
+
+
 func _process(delta: float) -> void:
 	elapsed += delta
 	if reuse_space:
@@ -204,6 +275,8 @@ func _in_eclipse() -> bool:
 
 
 func _draw() -> void:
+	draw_fraction = clampf(Engine.get_physics_interpolation_fraction(), 0.0, 1.0) if (
+		level != null and motion_phase == level.phase) else 1.0
 	if not reuse_space:
 		_draw_space(self, elapsed)
 	if opening:
@@ -258,8 +331,57 @@ func _draw_themed_space(target: CanvasItem, area: Vector2, time: float, theme: i
 	elif theme == 2:
 		backdrop = nebula
 	target.draw_texture_rect(backdrop, Rect2(Vector2.ZERO, area), false)
-	_draw_stars(target, area, time)
+	if time == 0.0:
+		_draw_stars(target, area, time)
+	else:
+		_draw_drifting_stars(target, area, time)
 	_draw_planet(target, area, time, theme, cover)
+
+
+func _build_drifting_stars(area: Vector2) -> void:
+	drifting_stars_area = area
+	drifting_stars.clear()
+	for tier in range(3):
+		var depth := float(tier + 1)
+		var vertices := PackedVector3Array()
+		var colors := PackedColorArray()
+		for star in stars:
+			if int(star.z) != tier:
+				continue
+			var center := Vector2(star.x, star.y) * area
+			var tint := Color(0.62, 0.71, 1.0, 0.16 + depth * 0.17)
+			var radius := depth * 0.52
+			for edge in range(10):
+				var a := center + Vector2.from_angle(TAU * edge / 10.0) * radius
+				var b := center + Vector2.from_angle(TAU * (edge + 1) / 10.0) * radius
+				for point: Vector2 in [center, a, b]:
+					vertices.append(Vector3(point.x, point.y, 0.0))
+					colors.append(tint)
+			if tier == 2:
+				for offset: Vector2 in [Vector2(-3, -0.5), Vector2(3, -0.5), Vector2(3, 0.5),
+						Vector2(-3, -0.5), Vector2(3, 0.5), Vector2(-3, 0.5)]:
+					vertices.append(Vector3(center.x + offset.x, center.y + offset.y, 0.0))
+					colors.append(Color(0.55, 0.75, 1, 0.38))
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = vertices
+		arrays[Mesh.ARRAY_COLOR] = colors
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		drifting_stars.append(mesh)
+
+
+func _draw_drifting_stars(target: CanvasItem, area: Vector2, time: float) -> void:
+	if drifting_stars.is_empty() or area != drifting_stars_area:
+		_build_drifting_stars(area)
+	# Three different speeds, and one wrap copy on each axis. Move existing
+	# star geometry instead of tessellating 185 circles on every redraw.
+	for tier in range(3):
+		var depth := float(tier + 1)
+		var shift := Vector2(fposmod(time * depth * depth * 2.4, area.x),
+			fposmod(time * depth * 1.6, area.y))
+		for offset: Vector2 in [Vector2.ZERO, Vector2(area.x, 0.0), Vector2(0.0, area.y), area]:
+			target.draw_mesh(drifting_stars[tier], null, Transform2D(0.0, shift - offset))
 
 
 func _draw_stars(target: CanvasItem, area: Vector2, time: float) -> void:
@@ -429,6 +551,44 @@ func map_icon(kind: String) -> ImageTexture:
 	return ImageTexture.create_from_image(icon)
 
 
+func _mesh_quad(points: PackedVector3Array, colors: PackedColorArray, a: Vector2,
+		b: Vector2, c: Vector2, d: Vector2, tint: Color) -> void:
+	for point: Vector2 in [a, b, c, a, c, d]:
+		points.append(Vector3(point.x, point.y, 0.0))
+		colors.append(tint)
+
+
+func _mesh_rect(points: PackedVector3Array, colors: PackedColorArray, box: Rect2, tint: Color) -> void:
+	_mesh_quad(points, colors, box.position, Vector2(box.end.x, box.position.y),
+		box.end, Vector2(box.position.x, box.end.y), tint)
+
+
+func _draw_mobile_shields(palette: Array) -> void:
+	if level.shields.size() != shield_mesh_count:
+		shield_mesh_count = level.shields.size()
+		shield_mesh = null
+		if shield_mesh_count > 0:
+			var points := PackedVector3Array()
+			var colors := PackedColorArray()
+			for segment in level.shields:
+				var tile: Rect2 = segment.rect
+				_mesh_rect(points, colors, tile, palette[0])
+				_mesh_rect(points, colors, tile.grow(-1), palette[1])
+				_mesh_rect(points, colors, Rect2(tile.position + Vector2(2, 2), Vector2(tile.size.x - 4, 3)), palette[2])
+				var a := tile.position + Vector2(2, 6)
+				var b := tile.end - Vector2(2, 2)
+				var side := (b - a).normalized().orthogonal() * 0.5
+				_mesh_quad(points, colors, a + side, b + side, b - side, a - side, palette[3])
+			var arrays := []
+			arrays.resize(Mesh.ARRAY_MAX)
+			arrays[Mesh.ARRAY_VERTEX] = points
+			arrays[Mesh.ARRAY_COLOR] = colors
+			shield_mesh = ArrayMesh.new()
+			shield_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	if shield_mesh != null:
+		draw_mesh(shield_mesh, null)
+
+
 func _draw_arena() -> void:
 	var violet := _in_nebula()
 	var crimson := _in_crimson()
@@ -470,7 +630,7 @@ func _draw_arena() -> void:
 	if rift:
 		_draw_tractor()
 	for alien in level.fleet:
-		var box: Rect2 = alien.rect
+		var box := _visual_alien(alien)
 		var tint: Color = alien_colors[int(alien.row) % alien_colors.size()]
 		if alien.get("diving", false):
 			tint = tint.lerp(Color("#fff3a1"), 0.32 + 0.25 * sin(elapsed * 14.0))
@@ -490,6 +650,8 @@ func _draw_arena() -> void:
 		draw_rect(Rect2(box.get_center() + Vector2(-3, 5), Vector2(6, 2)), Color(tint, glint))
 	if not level.raider.is_empty():
 		var box: Rect2 = level.raider.rect
+		if motion_phase == Level.Phase.PLAYING and draw_fraction < 1.0 and previous_raider.has_area():
+			box.position = previous_raider.position.lerp(box.position, draw_fraction)
 		draw_texture_rect(raider_glow, box.grow_individual(12.0, 8.0, 12.0, 8.0), false)
 		draw_texture_rect(raider_texture, box, false)
 	var shield_colors := VERDANT_SHIELD if verdant else (WHITE_SHIELD if (eclipse or level.custom_map) else (PURPLE_SHIELD if indigo else BLUE_SHIELD))
@@ -499,25 +661,37 @@ func _draw_arena() -> void:
 		shield_colors = GREEN_SHIELD
 	if level.custom_map:
 		shield_colors = map_shield(level.custom_shield)
-	for segment in level.shields:
-		var tile: Rect2 = segment.rect
-		draw_rect(tile, shield_colors[0])
-		draw_rect(tile.grow(-1), shield_colors[1])
-		draw_rect(Rect2(tile.position + Vector2(2, 2), Vector2(tile.size.x - 4, 3)), shield_colors[2])
-		draw_line(tile.position + Vector2(2, 6), tile.end - Vector2(2, 2), shield_colors[3], 1)
+	if reuse_space:
+		_draw_mobile_shields(shield_colors)
+	else:
+		for segment in level.shields:
+			var tile: Rect2 = segment.rect
+			draw_rect(tile, shield_colors[0])
+			draw_rect(tile.grow(-1), shield_colors[1])
+			draw_rect(Rect2(tile.position + Vector2(2, 2), Vector2(tile.size.x - 4, 3)), shield_colors[2])
+			draw_line(tile.position + Vector2(2, 6), tile.end - Vector2(2, 2), shield_colors[3], 1)
 	for shot in level.lasers:
-		_draw_player_laser(shot)
+		var box: Rect2 = shot
+		if draw_fraction < 1.0 and existing_lasers.has(shot):
+			box.position.y += Level.LASER_SPEED * motion_step * (1.0 - draw_fraction)
+		_draw_player_laser(box)
 	for shot in level.bombs:
-		_draw_laser(shot, Color("#ffd279") if crimson else (Color("#ffb66b") if violet else CORAL))
+		var box: Rect2 = shot
+		if draw_fraction < 1.0 and existing_bombs.has(shot):
+			box.position.y -= Level.BOMB_SPEED * motion_step * (1.0 - draw_fraction)
+		_draw_laser(box, Color("#ffd279") if crimson else (Color("#ffb66b") if violet else CORAL))
 	if level.phase == Level.Phase.RESPAWNING:
 		if level.capture_loss:
 			_draw_captured_ship()
 		else:
-			_draw_player_blast(level.death_center, level.death_elapsed)
+			_draw_player_blast(level.death_center, _visual_age(level.death_elapsed))
 	elif not level.final_hit and (level.immunity <= 0.0 or fmod(level.immunity * 13, 2) < 1):
-		var tail := Rect2(level.ship.get_center() + Vector2(-18, 6), Vector2(36, 28))
+		var ship_box := level.ship
+		if draw_fraction < 1.0:
+			ship_box.position = previous_ship.position.lerp(ship_box.position, draw_fraction)
+		var tail := Rect2(ship_box.get_center() + Vector2(-18, 6), Vector2(36, 28))
 		draw_texture_rect(star_glow, tail, false, Color(0.64, 0.9, 1.0, 0.92))
-		draw_texture_rect(ship_texture, level.ship, false)
+		draw_texture_rect(ship_texture, ship_box, false)
 	for burst in level.bursts:
 		_draw_burst(burst)
 
@@ -527,10 +701,10 @@ func _draw_player_blast(center: Vector2, seconds: float) -> void:
 		return
 	var fade := 1.0 - progress
 	var radius := 10.0 + 43.0 * progress
-	draw_arc(center, radius, PI, TAU + PI, 36, Color(GOLD, fade * 0.9), 3, true)
-	draw_arc(center, radius * 0.62, PI, TAU + PI, 24, Color("#ff7948", fade), 2, true)
+	_draw_blast_ring(center, radius, Color(GOLD, fade * 0.9))
+	_draw_blast_ring(center, radius * 0.62, Color("#ff7948", fade))
 	if progress < 0.32:
-		var core := Color("#fff5ce", fade)
+		var core := Color("#fff5ce", fade * (1.0 - smoothstep(0.17, 0.32, progress)))
 		draw_rect(Rect2(center - Vector2(13, 3), Vector2(26, 6)), core)
 		draw_rect(Rect2(center - Vector2(3, 13), Vector2(6, 26)), core)
 	for i in range(16):
@@ -538,7 +712,7 @@ func _draw_player_blast(center: Vector2, seconds: float) -> void:
 		var fragment := center + Vector2.from_angle(angle) * (7.0 + radius * (0.55 + 0.23 * float(i % 4)))
 		fragment.y += progress * progress * 17.0
 		var px := 4.0 if i % 3 == 0 else 3.0
-		draw_rect(Rect2(fragment.round(), Vector2(px, px)), Color(Color("#90dafd") if i % 3 == 0 else GOLD, fade))
+		draw_rect(Rect2(fragment, Vector2(px, px)), Color(Color("#90dafd") if i % 3 == 0 else GOLD, fade))
 
 
 func _draw_player_laser(shot: Rect2) -> void:
@@ -555,7 +729,7 @@ func _draw_laser(shot: Rect2, tint: Color) -> void:
 
 
 func _draw_burst(burst: Dictionary) -> void:
-	var age: float = burst.age
+	var age := _visual_age(burst.age)
 	var pos: Vector2 = burst.pos
 	if age < Level.BLAST_TIME:
 		_draw_burst_particles(burst, pos, 1.0 - age / Level.BLAST_TIME)
@@ -566,7 +740,7 @@ func _draw_burst(burst: Dictionary) -> void:
 func _draw_tractor() -> void:
 	if level.beam_pilot.is_empty():
 		return
-	var box: Rect2 = level.beam_pilot.rect
+	var box := _visual_alien(level.beam_pilot)
 	var end_y := Level.SHIP_START.y + 24.0
 	var base := Vector2(level.beam_goal.x, end_y)
 	var tip := Vector2(box.get_center().x, box.end.y - 2.0)
@@ -580,7 +754,7 @@ func _draw_tractor() -> void:
 		return
 	draw_colored_polygon(PackedVector2Array([tip - Vector2(5, 0), tip + Vector2(5, 0),
 		base + Vector2(width, 0), base - Vector2(width, 0)]), Color(0.19, 0.39, 0.95, 0.19 * fade))
-	var phase := fposmod((level.beam_age + level.death_elapsed) * 9.0, 1.0)
+	var phase := fposmod(_visual_age(level.beam_age + level.death_elapsed) * 9.0, 1.0)
 	for i in range(22):
 		var t := (i + phase) / 22.0
 		var center := tip.lerp(base, t)
@@ -592,7 +766,7 @@ func _draw_tractor() -> void:
 
 
 func _draw_captured_ship() -> void:
-	var t := clampf(level.death_elapsed / Level.CAPTURE_TRAVEL, 0.0, 1.0)
+	var t := clampf(_visual_age(level.death_elapsed) / Level.CAPTURE_TRAVEL, 0.0, 1.0)
 	if t >= 1.0:
 		return
 	var center := level.death_center.lerp(level.capture_target, smoothstep(0.0, 1.0, t))
@@ -633,7 +807,8 @@ func _draw_burst_particles(burst: Dictionary, pos: Vector2, fade: float) -> void
 		var pixel := pos + Vector2.from_angle(angle) * (7.0 + travel * (0.66 + float(index % 4) * 0.14))
 		var size := 3 + index % 4
 		draw_rect(Rect2(pixel, Vector2.ONE * size), Color(tint, fade))
-	draw_arc(pos, 7 + travel * 0.72, 0, TAU, 28, Color(tint, fade * 0.74), 2, true)
+	_draw_blast_ring(pos, 7 + travel * 0.72, Color(tint, fade * 0.74))
 	if fade > 0.63:
-		draw_rect(Rect2(pos - Vector2(10, 3), Vector2(20, 6)), Color("#fff5c9"))
-		draw_rect(Rect2(pos - Vector2(3, 10), Vector2(6, 20)), Color("#fff5c9"))
+		var flash := Color("#fff5c9", smoothstep(0.63, 0.90, fade))
+		draw_rect(Rect2(pos - Vector2(10, 3), Vector2(20, 6)), flash)
+		draw_rect(Rect2(pos - Vector2(3, 10), Vector2(6, 20)), flash)

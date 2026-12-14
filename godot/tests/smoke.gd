@@ -533,6 +533,43 @@ func _check_consecutive_projectile_hits() -> void:
 		"la segunda bomba atraviesa el bloque destruido y resta una reserva")
 
 
+func _check_frame_smoothing(game: Control) -> void:
+	const DT := 1.0 / 60.0
+	const FRACTIONS := [0.0, 0.25, 0.5, 0.75, 1.0]
+	game._start(7)
+	var level: Level = game.level
+	var art = game.art
+	var alien: Dictionary = level.fleet[1]
+	var start: Vector2 = alien.rect.position
+	var laser := Rect2(620, 280, 6, 17)
+	var bomb := Rect2(650, 270, 8, 15)
+	level.lasers.assign([laser])
+	level.bombs.assign([bomb])
+	art.remember_motion(DT)
+	level.step(DT, 1.0, false)
+	var end: Vector2 = alien.rect.position
+	var visible_motion := true
+	for f: float in FRACTIONS:
+		art.draw_fraction = f
+		var at: Rect2 = art._visual_alien(alien)
+		visible_motion = visible_motion and at.position.is_equal_approx(start.lerp(end, f))
+	_check(visible_motion and not end.is_equal_approx(start) and alien.rect.position == end,
+		"dibujar posiciones intermedias no altera la formación ni sus hitboxes")
+	_check(not level.lasers.is_empty() and not level.bombs.is_empty()
+		and art.existing_lasers.has(level.lasers[0]) and art.existing_bombs.has(level.bombs[0]),
+		"la interpolación reconoce disparos existentes sin anticipar disparos nuevos")
+	art.draw_fraction = 0.5
+	_check(is_equal_approx(art._visual_age(0.2), 0.2 - DT * 0.5) and art._visual_age(0.0) == 0.0,
+		"la explosión avanza por fotograma sin mostrar edades negativas")
+	level._begin_ship_loss(false)
+	art.remember_motion(DT)
+	art.draw_fraction = 0.5
+	_check(art._visual_alien(alien).position == end, "la formación no vibra mientras se pierde una nave")
+	game._show(game.View.PAUSED)
+	_check(art.motion_phase == -1 and art.draw_fraction == 1.0, "pausa y cambio de nivel invalidan la interpolación")
+	game._show(game.View.COVER)
+
+
 func _run() -> void:
 	_check_consecutive_projectile_hits()
 	_check_custom_map()
@@ -546,6 +583,7 @@ func _run() -> void:
 	root.add_child(game)
 	await process_frame
 	game.set_physics_process(false)
+	_check_frame_smoothing(game)
 	_check_editor_entry(game)
 	_check_pressure_pause(game)
 	game.audio.beam_start()
