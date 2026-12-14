@@ -10,6 +10,7 @@ const LABELS := {
 	"shield": "Barrera",
 }
 const SHIELD_SIZE := Vector2(133, 72)
+const SHIELD_BOTTOM := 466.0
 const THEME_NAMES := ["Órbita", "Nebulosa", "Carmesí", "Índigo", "Errante", "Esmeralda", "Violeta"]
 const SHIELD_NAMES := ["Blanco", "Azul", "Verde", "Rojo", "Violeta", "Esmeralda"]
 const FORMAT_VERSION := 1
@@ -38,7 +39,7 @@ func placement_error(piece: Dictionary, ignore_index := -1) -> String:
 	var box := piece_rect(piece)
 	var area := Rect2(34, 10, FIELD.x - 68, 420)
 	if kind == "shield":
-		area = Rect2(0, 0, FIELD.x, 466)
+		area = Rect2(0, 0, FIELD.x, SHIELD_BOTTOM)
 	if not area.encloses(box):
 		return "La pieza debe quedar dentro de las líneas de colocación."
 	var shields := 0

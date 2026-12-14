@@ -510,7 +510,31 @@ func _check_editor_entry(game: Control) -> void:
 	game._close_editor()
 
 
+func _check_consecutive_projectile_hits() -> void:
+	var wave := Level.new()
+	wave.reset(2)
+	wave.fleet = [{"rect": Rect2(200, 320, 49, 30), "row": 0, "column": 0}]
+	wave.shields = [{"rect": Rect2(213, 353, 19, 18)}]
+	wave.raider = {"rect": Rect2(196, 323, 56, 24), "row": 0, "raider": true}
+	for i in range(3):
+		wave.lasers.append(Rect2(220, 373, 6, 17))
+	wave._advance_lasers(0.10)
+	_check(wave.shields.is_empty() and wave.fleet.is_empty() and wave.raider.is_empty()
+		and wave.lasers.is_empty() and wave.score == 1040,
+		"tres disparos en un fotograma alcanzan barrera, invasor y nave superior una vez cada uno")
+	wave.reset(2)
+	var x := wave.ship.get_center().x
+	wave.shields = [{"rect": Rect2(x - 9, 450, 19, 18)}]
+	for i in range(2):
+		wave.bombs.append(Rect2(x - 4, 437, 8, 15))
+	wave._advance_bombs(0.12)
+	_check(wave.shields.is_empty() and wave.bombs.is_empty()
+		and wave.phase == Level.Phase.RESPAWNING and wave.lives == Level.STARTING_RESERVES - 1,
+		"la segunda bomba atraviesa el bloque destruido y resta una reserva")
+
+
 func _run() -> void:
+	_check_consecutive_projectile_hits()
 	_check_custom_map()
 	_check_adaptive_final_wave()
 	_check_adaptive_early_waves()
@@ -1039,12 +1063,46 @@ func _check_phone_layout(game: Control) -> void:
 	game._layout()
 
 
+func _check_overlapping_mobile_touches(game: Control) -> void:
+	const DT := 1.0 / 60.0
+	for direction in [-1, 1]:
+		for release_first in [false, true]:
+			game._start()
+			var first := InputEventScreenTouch.new()
+			first.index = 1
+			first.position = Vector2(game.size.x * (0.2 if direction < 0 else 0.8), game.size.y * 0.55)
+			first.pressed = true
+			var second := InputEventScreenTouch.new()
+			second.index = 2
+			second.position = Vector2(game.size.x - first.position.x, first.position.y)
+			second.pressed = true
+			game._input(first)
+			game._input(second)
+			var start_x: float = game.level.ship.position.x
+			game._physics_process(DT)
+			_check(is_equal_approx(start_x, game.level.ship.position.x), "dos direcciones opuestas se neutralizan")
+			var released: InputEventScreenTouch = first if release_first else second
+			var remaining: InputEventScreenTouch = second if release_first else first
+			released.pressed = false
+			game._input(released)
+			game._physics_process(DT)
+			_check((game.level.ship.position.x - start_x) * direction * (-1 if release_first else 1) > 0.0,
+				"al soltar un dedo, el otro recupera el control")
+			remaining.pressed = false
+			game._input(remaining)
+			var stopped_x: float = game.level.ship.position.x
+			for tick in 10:
+				game._physics_process(DT)
+			_check(is_equal_approx(stopped_x, game.level.ship.position.x), "soltar ambos dedos no deja movimiento pendiente")
+
+
 func _check_mobile(game: Control) -> void:
 	var desktop_music: float = game.audio.music.volume_db
 	var effect_levels := Vector3(game.audio.laser.volume_db, game.audio.blast.volume_db, game.audio.coin.volume_db)
 	game.mobile_web = true
 	game._start()
 	_check_phone_layout(game)
+	_check_overlapping_mobile_touches(game)
 	game._begin_credits()
 	_check(game.credit_lines[0].get_theme_font_size("font_size") == 61
 		and game.credit_lines[6].get_theme_font_size("font_size") == 49, "los créditos en celular crecen 25%")

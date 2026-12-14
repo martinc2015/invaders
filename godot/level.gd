@@ -506,13 +506,16 @@ func _first_impact(shot: Rect2, travel: float, targets: Array[Dictionary]) -> Di
 
 
 func _advance_lasers(delta: float) -> void:
+	if lasers.is_empty():
+		return
 	var travel := -655.0 * delta
+	# Build in the same order as before (shields, fleet, raider) so ties are stable.
+	var targets := shields.duplicate()
+	targets.append_array(fleet)
+	if not raider.is_empty():
+		targets.append(raider)
 	for index in range(lasers.size() - 1, -1, -1):
 		var shot := lasers[index]
-		var targets := shields.duplicate()
-		targets.append_array(fleet)
-		if not raider.is_empty():
-			targets.append(raider)
 		var hit := _first_impact(shot, travel, targets)
 		shot.position.y += travel
 		if hit.is_empty():
@@ -522,6 +525,7 @@ func _advance_lasers(delta: float) -> void:
 				lasers[index] = shot
 			continue
 		lasers.remove_at(index)
+		targets.erase(hit)
 		if not hit.has("row"):
 			shields.erase(hit)
 			continue
@@ -551,12 +555,14 @@ func _record_fleet_kill() -> void:
 
 
 func _advance_bombs(delta: float) -> void:
+	if bombs.is_empty():
+		return
 	var travel := 220.0 * delta
+	var targets := shields.duplicate()
+	if immunity <= 0.0:
+		targets.append({"rect": ship, "player": true})
 	for index in range(bombs.size() - 1, -1, -1):
 		var shot := bombs[index]
-		var targets := shields.duplicate()
-		if immunity <= 0.0:
-			targets.append({"rect": ship, "player": true})
 		var hit := _first_impact(shot, travel, targets)
 		shot.position.y += travel
 		if hit.is_empty():
@@ -567,6 +573,7 @@ func _advance_bombs(delta: float) -> void:
 			continue
 		bombs.remove_at(index)
 		if not hit.has("player"):
+			targets.erase(hit)
 			shields.erase(hit)
 			continue
 		_begin_ship_loss(false)

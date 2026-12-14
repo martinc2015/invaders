@@ -1014,9 +1014,11 @@ func _touch(event: InputEventScreenTouch) -> void:
 			if (pause.visible and pause.get_global_rect().has_point(event.position)) or (mute.visible and mute.get_global_rect().has_point(event.position)):
 				return
 			var side := _mobile_direction(event.position.x)
+			# Only a standalone tap gets a nudge. When fingers overlap the
+			# remaining held direction takes over, with no queued movement.
+			mobile_nudge_time = MOBILE_TAP_TIME if held_touch.is_empty() else 0.0
 			held_touch[event.index] = side
 			mobile_nudge = 1.0 if side == "right" else -1.0
-			mobile_nudge_time = MOBILE_TAP_TIME
 			get_viewport().set_input_as_handled()
 
 func _mobile_direction(x: float) -> String:

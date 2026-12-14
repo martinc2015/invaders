@@ -398,7 +398,10 @@ func paint_board(canvas: Control) -> void:
 	for y in range(0, int(FIELD.y), 40):
 		canvas.draw_line(Vector2(0, y), Vector2(FIELD.x, y), Color("#24344f"))
 	canvas.draw_rect(Rect2(34, 10, FIELD.x - 68, 420), Color("#577395"), false, 2)
-	canvas.draw_line(Vector2(0, 466), Vector2(FIELD.x, 466), Color("#8397b6"), 2)
+	# The solid guide limits shields; the dashed one matches the arena.
+	canvas.draw_line(Vector2(0, Map.SHIELD_BOTTOM), Vector2(FIELD.x, Map.SHIELD_BOTTOM), Color("#8397b6"), 2)
+	for x in range(16, int(FIELD.x) - 12, 30):
+		canvas.draw_line(Vector2(x, Level.DEFENSE), Vector2(x + 12, Level.DEFENSE), Color("#55759d"), 2)
 	canvas.draw_texture_rect(art.ship_texture, Rect2(Level.SHIP_START, Level.SHIP_SIZE), false)
 	for piece in map.pieces:
 		_draw_piece(canvas, piece, 1.0)
