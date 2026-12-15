@@ -8,6 +8,8 @@ const WHITE := Color("#f5f4ff")
 const MUTED := Color("#c0c9e6")
 const MINT := Color("#8ff8d3")
 const GOLD := Color("#ffdb95")
+const PAD_THRESHOLD := 0.42
+const PAD_RELEASE_THRESHOLD := 0.30
 const MOBILE_TAP_TIME := 0.10
 const MOBILE_LASER_INTERVAL := 0.30
 const STAGE_CLEAR_TIME := 2.8
@@ -72,6 +74,14 @@ var mobile_nudge := 0.0
 var mobile_nudge_time := 0.0
 var held_mouse := {}
 var touch_buttons := {}
+var pad_device := -1
+var pad_buttons := {}
+var pad_axis_x := 0
+var pad_axis_y := 0
+var pad_move := 0
+var pad_left := false
+var pad_right := false
+var pad_fire := false
 
 var title: Label
 var subtitle: Label
@@ -114,6 +124,7 @@ var credits_place_callback: JavaScriptObject
 
 
 func _ready() -> void:
+	Input.joy_connection_changed.connect(_pad_connection_changed)
 	if OS.has_feature("pc") and DisplayServer.get_name() != "headless":
 		get_window().mode = Window.MODE_FULLSCREEN
 	add_child(art)
@@ -855,6 +866,10 @@ func _clear_input() -> void:
 	held_keys.clear()
 	held_touch.clear()
 	held_mouse.clear()
+	pad_move = 0
+	pad_left = false
+	pad_right = false
+	pad_fire = false
 	mobile_nudge = 0.0
 	mobile_nudge_time = 0.0
 
@@ -870,7 +885,145 @@ func _on_ship_captured() -> void:
 
 
 func _held(action: String) -> bool:
+	match action:
+		"left":
+			if pad_left or pad_move < 0: return true
+		"right":
+			if pad_right or pad_move > 0: return true
+		"fire":
+			if pad_fire: return true
 	return held_keys.values().has(action) or held_touch.values().has(action) or held_mouse.has(action)
+
+
+func _reset_gamepad() -> void:
+	pad_device = -1
+	pad_buttons.clear()
+	pad_axis_x = 0
+	pad_axis_y = 0
+	pad_move = 0
+	pad_left = false
+	pad_right = false
+	pad_fire = false
+
+
+func _pad_connection_changed(device: int, connected: bool) -> void:
+	if not connected and device == pad_device:
+		_reset_gamepad()
+
+
+func _pad_direction(value: float, previous: int) -> int:
+	var limit := PAD_RELEASE_THRESHOLD if previous != 0 and signf(value) == float(previous) else PAD_THRESHOLD
+	return int(signf(value)) if absf(value) >= limit else 0
+
+
+func _pad_navigate(direction: int) -> void:
+	match view:
+		View.COVER:
+			var options: Array[Button] = [play, levels_menu, mute]
+			if editor_access:
+				options.insert(2, editor_menu)
+			var current := options.find(get_viewport().gui_get_focus_owner())
+			if current < 0:
+				options[0 if direction < 0 else 1].grab_focus()
+			else:
+				options[posmod(current + direction, options.size())].grab_focus()
+		View.LEVELS:
+			_move_level_focus(direction)
+		View.PAUSED:
+			(next if get_viewport().gui_get_focus_owner() == pause_return else pause_return).grab_focus()
+
+
+func _pad_confirm() -> void:
+	var focused := get_viewport().gui_get_focus_owner() as Button
+	match view:
+		View.COVER:
+			if focused == levels_menu:
+				_open_levels()
+			elif focused == mute:
+				_toggle_audio()
+			elif focused == editor_menu:
+				_open_editor()
+			elif web != null and web.invadersStartFromInput != null:
+				web.invadersStartFromInput()
+			else:
+				_start()
+		View.LEVELS:
+			if focused != null and not focused.disabled:
+				focused.pressed.emit()
+		View.PAUSED:
+			if focused == pause_return:
+				_return_from_pause()
+			else:
+				_continue_or_restart()
+		View.RESULT, View.STAGE_CLEAR:
+			_continue_or_restart()
+		View.LIVE:
+			if level.phase == Level.Phase.PLAYING:
+				pad_fire = true
+				level.fire(MOBILE_LASER_INTERVAL if mobile_web else Level.LASER_INTERVAL)
+
+
+func _pad_back() -> void:
+	match view:
+		View.LEVELS:
+			_close_levels()
+		View.EDITOR:
+			if not editor.clear_selection():
+				_close_editor()
+		View.LIVE, View.PAUSED:
+			_toggle_pause()
+		View.RESULT:
+			_continue_or_restart()
+
+
+func _handle_gamepad(event: InputEvent) -> void:
+	if pad_device != -1 and event.device != pad_device:
+		return
+	if event is InputEventJoypadMotion:
+		if event.axis != JOY_AXIS_LEFT_X and event.axis != JOY_AXIS_LEFT_Y:
+			return
+		var previous := pad_axis_x if event.axis == JOY_AXIS_LEFT_X else pad_axis_y
+		var direction := _pad_direction(event.axis_value, previous)
+		if direction == previous:
+			return
+		pad_device = event.device
+		if event.axis == JOY_AXIS_LEFT_X:
+			pad_axis_x = direction
+			pad_move = direction if view == View.LIVE and level.phase == Level.Phase.PLAYING else 0
+		else:
+			pad_axis_y = direction
+			if direction != 0:
+				_pad_navigate(direction)
+		return
+	if not event is InputEventJoypadButton:
+		return
+	var button: int = event.button_index
+	if button not in [JOY_BUTTON_A, JOY_BUTTON_B, JOY_BUTTON_START, JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT]:
+		return
+	if not event.pressed:
+		pad_buttons.erase(button)
+		if button == JOY_BUTTON_A: pad_fire = false
+		if button == JOY_BUTTON_DPAD_LEFT: pad_left = false
+		if button == JOY_BUTTON_DPAD_RIGHT: pad_right = false
+		return
+	if pad_buttons.has(button):
+		return
+	pad_device = event.device
+	pad_buttons[button] = true
+	match button:
+		JOY_BUTTON_A:
+			_pad_confirm()
+		JOY_BUTTON_B:
+			_pad_back()
+		JOY_BUTTON_START:
+			if view == View.LIVE or view == View.PAUSED:
+				_toggle_pause()
+		JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN:
+			_pad_navigate(-1 if button == JOY_BUTTON_DPAD_UP else 1)
+		JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT:
+			if view == View.LIVE and level.phase == Level.Phase.PLAYING:
+				pad_left = button == JOY_BUTTON_DPAD_LEFT or pad_left
+				pad_right = button == JOY_BUTTON_DPAD_RIGHT or pad_right
 
 
 func _physics_process(delta: float) -> void:
@@ -904,9 +1057,15 @@ func _physics_process(delta: float) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		_clear_input()
+		_reset_gamepad()
 
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
+		_handle_gamepad(event)
+		# Don't let the same gamepad event also activate Godot's focused UI button.
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventScreenTouch:
 		_touch(event)
 	elif event is InputEventScreenDrag and view == View.LIVE and mobile_web and held_touch.has(event.index):

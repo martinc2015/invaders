@@ -1006,6 +1006,7 @@ func _run() -> void:
 	_check_respawn(game)
 	_check_mobile(game)
 	await _check_all_reserve_icons_fit(game)
+	_test_gamepad(game)
 	game.free()
 	await process_frame
 	print("%d comprobaciones; %d fallos" % [checks, failures])
@@ -1219,6 +1220,80 @@ func _check_mobile(game: Control) -> void:
 	for tick in 30:
 		game._physics_process(dt)
 	_check(is_equal_approx(game.level.laser_delay, cooldown) and game.level.lasers.size() == shots, "en pausa el disparo automático no avanza")
+
+
+func _gamepad_button(game, code: JoyButton, pressed: bool) -> void:
+	var event := InputEventJoypadButton.new()
+	event.device = 1
+	event.button_index = code
+	event.pressed = pressed
+	game._input(event)
+
+
+func _gamepad_tap(game, code: JoyButton) -> void:
+	_gamepad_button(game, code, true)
+	_gamepad_button(game, code, false)
+
+
+func _gamepad_axis(game, axis: JoyAxis, value: float) -> void:
+	var event := InputEventJoypadMotion.new()
+	event.device = 1
+	event.axis = axis
+	event.axis_value = value
+	game._input(event)
+
+
+func _test_gamepad(game) -> void:
+	const DT := 1.0 / 60.0
+	game.mobile_web = false
+	game._show(game.View.COVER)
+	game.play.grab_focus()
+	_gamepad_tap(game, JOY_BUTTON_DPAD_DOWN)
+	_check(game.get_viewport().gui_get_focus_owner() == game.levels_menu, "cruceta navega a Niveles")
+	_gamepad_button(game, JOY_BUTTON_A, true)
+	_check(game.view == game.View.LEVELS, "A abre el selector de niveles")
+	_gamepad_button(game, JOY_BUTTON_A, true)
+	_check(game.view == game.View.LEVELS, "mantener A no confirma dos pantallas seguidas")
+	_gamepad_button(game, JOY_BUTTON_A, false)
+	_gamepad_tap(game, JOY_BUTTON_B)
+	_check(game.view == game.View.COVER, "B vuelve del selector a la portada")
+	_gamepad_axis(game, JOY_AXIS_LEFT_Y, -0.83)
+	_check(game.get_viewport().gui_get_focus_owner() == game.play, "stick vertical elige Jugar")
+	_gamepad_axis(game, JOY_AXIS_LEFT_Y, 0.0)
+	_gamepad_tap(game, JOY_BUTTON_A)
+	_check(game.view == game.View.LIVE and game.level.lasers.is_empty(), "A inicia sin disparo accidental")
+	var center: float = game.level.ship.position.x
+	_gamepad_axis(game, JOY_AXIS_LEFT_X, 0.25)
+	game._physics_process(DT)
+	_check(is_equal_approx(game.level.ship.position.x, center), "zona muerta evita la deriva del stick")
+	_gamepad_tap(game, JOY_BUTTON_A)
+	_check(game.level.lasers.size() == 1, "A dispara el láser")
+	_gamepad_axis(game, JOY_AXIS_LEFT_X, 0.85)
+	for tick in range(10):
+		game._physics_process(DT)
+	_check(game.level.ship.position.x > center + 40.0, "stick horizontal mueve la nave")
+	_gamepad_axis(game, JOY_AXIS_LEFT_X, 0.0)
+	_gamepad_button(game, JOY_BUTTON_DPAD_LEFT, true)
+	var right_x: float = game.level.ship.position.x
+	for tick in range(9):
+		game._physics_process(DT)
+	_check(game.level.ship.position.x < right_x - 30.0, "cruceta mueve la nave en sentido opuesto")
+	_gamepad_button(game, JOY_BUTTON_DPAD_LEFT, false)
+	_gamepad_tap(game, JOY_BUTTON_START)
+	_check(game.view == game.View.PAUSED, "Start pausa la partida")
+	_gamepad_tap(game, JOY_BUTTON_START)
+	_check(game.view == game.View.LIVE, "Start reanuda la partida")
+	_gamepad_button(game, JOY_BUTTON_DPAD_RIGHT, true)
+	_gamepad_button(game, JOY_BUTTON_A, true)
+	game._pad_connection_changed(1, false)
+	_check(not game._held("right") and not game._held("fire"), "desconectar limpia movimiento y disparo")
+	_gamepad_axis(game, JOY_AXIS_LEFT_X, -0.85)
+	game._notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_check(not game._held("left") and game.pad_device == -1, "perder foco limpia el mando")
+	_gamepad_tap(game, JOY_BUTTON_START)
+	_gamepad_tap(game, JOY_BUTTON_DPAD_DOWN)
+	_gamepad_tap(game, JOY_BUTTON_A)
+	_check(game.view == game.View.COVER, "desde Pausa se puede volver al menú con mando")
 
 
 func _segment_exists(level: Level, x: float, y: float) -> bool:

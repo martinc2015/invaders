@@ -28,6 +28,12 @@ Derribá toda la formación antes de que cruce la línea de defensa. Empezás co
 | Activar o silenciar el sonido | **Sonido** | Tocá **Sonido** |
 | Pantalla completa | Botón de pantalla completa o F11 | Depende del navegador |
 
+### Mando Xbox
+
+Usá el stick izquierdo o la cruceta para moverte y recorrer los menús (arriba/abajo).
+**A** dispara al mantenerlo o confirma en el menú; **B** vuelve atrás; **Start** pausa y reanuda.
+En navegador, si no detecta el mando al abrir, hacé clic en la página y presioná un botón del mando.
+
 ## Ejecutar y probar
 
 Abrí godot/project.godot con Godot 4 y ejecutá el proyecto con F5. Desde la raíz también podés usar estos comandos.
