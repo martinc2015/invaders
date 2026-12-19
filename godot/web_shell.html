@@ -38,6 +38,29 @@
     #load-retry { position: absolute; z-index: 4; top: calc(50% + 3.25rem); left: 50%;
       transform: translateX(-50%); padding: .65rem 1.2rem; border: 1px solid #7487b5;
       border-radius: .4rem; background: #192540; color: #eef0ff; font: inherit; cursor: pointer; }
+    #high-score-menu { position: absolute; z-index: 1; transform: translateX(-50%); max-width: 94%; white-space: nowrap;
+      display: flex; align-items: baseline; justify-content: center; gap: .5em; padding: .18em .6em;
+      border: 1px solid #49617b; border-radius: .35em; background: #0b1527ed; color: #c0c9e6;
+      font: 700 clamp(9px, 2.3vmin, 16px)/1.15 system-ui, sans-serif; pointer-events: none; }
+    #high-score-menu strong { color: #ffdb95; font-size: .95em; letter-spacing: .06em; }
+    #high-score-value, #rank-points { color: #ffcf79; font: 800 1.2em/1 ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+    #high-score-name[data-record] { color: #8ff8d3; }
+    #rank-overlay { position: absolute; z-index: 5; inset: 0; display: grid; place-items: center; padding: max(8px, 2vmin);
+      background: #070917cc; color: #f5f4ff; font: 16px/1.35 system-ui, sans-serif; overflow: auto; overscroll-behavior: contain; }
+    #rank-panel { width: min(29rem, 100%); padding: clamp(.65rem, 3vmin, 1.5rem); text-align: center; border: 1px solid #5c769b; border-radius: .65rem; background: #161f39; box-shadow: 0 6px 28px #0008; }
+    #rank-title { margin: 0; color: #8ff8d3; font-size: clamp(1.3rem, 5vmin, 2.1rem); }
+    #rank-panel p { margin: .55em 0; }
+    #rank-form { display: grid; justify-items: center; gap: .38rem; }
+    #rank-name { width: min(100%, 17rem); padding: .45rem .65rem; border: 1px solid #7487b5; border-radius: .35rem; background: #0e1830; color: #fff; font: inherit; font-size: 16px; }
+    #rank-panel button { padding: .42rem .75rem; min-height: 36px; border: 1px solid #7487b5; border-radius: .35rem; background: #283757; color: #fff; font: 700 .9rem system-ui, sans-serif; cursor: pointer; touch-action: manipulation; }
+    #rank-panel #rank-save { width: min(11rem, 100%); background: #8ff8d3; color: #0b2224; border-color: #8ff8d3; font-size: 1.08rem; }
+    #rank-panel button:disabled { opacity: .6; cursor: default; }
+    #rank-panel :focus-visible { outline: 2px solid #ffdb95; outline-offset: 2px; }
+    #rank-message { min-height: 1.25em; color: #d7e2f2; font-size: .82rem; }
+    #rank-message[data-success] { color: #8ff8d3; font-weight: 800; }
+    #rank-spinner { width: .95em; height: .95em; margin-right: .36em; display: inline-block; vertical-align: -.11em; border: 2px solid #8ff8d34a; border-top-color: #8ff8d3; border-radius: 50%; animation: rank-spin .7s linear infinite; }
+    @keyframes rank-spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { #rank-spinner { animation: none; } }
     [hidden] { display: none !important; }
   </style>
   $GODOT_HEAD_INCLUDE
@@ -67,6 +90,24 @@
         <label><input id="city-enabled" type="checkbox" checked> Personalizar el saludo</label>
       </div>
     </details>
+    <div id="high-score-menu" aria-label="Récord global" hidden>
+      <strong>HIGH SCORE</strong><output id="high-score-value" hidden></output><span id="high-score-name" role="status">Consultando récord…</span>
+    </div>
+    <section id="rank-overlay" role="dialog" aria-modal="true" aria-labelledby="rank-title" hidden>
+      <div id="rank-panel">
+        <h1 id="rank-title" tabindex="-1">CONSULTANDO RÉCORD</h1>
+        <p>Puntaje final <output id="rank-points"></output></p>
+        <form id="rank-form" hidden>
+          <label for="rank-name">Tu apodo</label>
+          <input id="rank-name" maxlength="16" autocomplete="off" required>
+          <button id="rank-save" type="submit">OK</button>
+        </form>
+        <p id="rank-message" role="status"><span id="rank-spinner" aria-hidden="true" hidden></span><span id="rank-status"></span></p>
+        <button id="rank-retry" type="button" hidden>Reintentar</button>
+        <button id="rank-back" type="button" hidden>Continuar</button>
+        <button id="rank-home" type="button" hidden>Volver al menú</button>
+      </div>
+    </section>
     <p id="status" role="status">Cargando Órbita Cero…</p>
     <button id="load-retry" type="button" hidden>Reintentar</button>
   </main>
@@ -130,6 +171,178 @@
       levels.style.height = (height * 100) + "%";
       levels.hidden = !(visible && typeof window.invadersLevels === "function");
     };
+
+    if (!standaloneEditor) {
+      const SCORE_URL = "https://nkmartin.pythonanywhere.com/invaders-score";
+      const MAX_SCORE = 999990;
+      const scoreMenu = document.querySelector("#high-score-menu");
+      const bestName = document.querySelector("#high-score-name");
+      const bestValue = document.querySelector("#high-score-value");
+      const overlay = document.querySelector("#rank-overlay");
+      const title = document.querySelector("#rank-title");
+      const points = document.querySelector("#rank-points");
+      const form = document.querySelector("#rank-form");
+      const input = document.querySelector("#rank-name");
+      const save = document.querySelector("#rank-save");
+      const retry = document.querySelector("#rank-retry");
+      const back = document.querySelector("#rank-back");
+      const home = document.querySelector("#rank-home");
+      const notice = document.querySelector("#rank-message");
+      const statusText = document.querySelector("#rank-status");
+      const spinner = document.querySelector("#rank-spinner");
+      let menuGeneration = 0;
+      let promptGeneration = 0;
+      let finalPoints = 0;
+      const formatScore = n => String(n).padStart(6, "0");
+      const validName = name => typeof name === "string" && /^[\p{L}\p{N} _.-]{1,16}$/u.test(name);
+      const validScore = n => Number.isSafeInteger(n) && n > 0 && n <= MAX_SCORE && n % 10 === 0;
+      const message = (text, loading = false, success = false) => {
+        statusText.textContent = text;
+        spinner.hidden = !loading;
+        notice.toggleAttribute("data-success", success);
+      };
+      async function requestScore(options) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 6000);
+        try {
+          const response = await fetch(SCORE_URL + (options ? "" : "?v=" + Date.now()), {
+            credentials: "omit", cache: "no-store", redirect: "error", referrerPolicy: "no-referrer", signal: controller.signal, ...options,
+          });
+          if (!response.ok) throw Error("Récord online no disponible");
+          return await response.json();
+        } finally { clearTimeout(timer); }
+      }
+      async function fetchBest() {
+        const best = await requestScore();
+        if (best?.name === "" && best.score === 0) return null;
+        if (!validName(best?.name) || !validScore(best.score)) throw Error("Récord no válido");
+        return best;
+      }
+      async function refreshMenu() {
+        const generation = ++menuGeneration;
+        bestValue.hidden = true;
+        bestName.removeAttribute("data-record");
+        bestName.textContent = "Consultando récord…";
+        try {
+          const best = await fetchBest();
+          if (generation !== menuGeneration || scoreMenu.hidden) return;
+          bestName.textContent = best?.name || "Todavía no hay récord";
+          if (best) {
+            bestName.setAttribute("data-record", "");
+            bestValue.textContent = formatScore(best.score);
+            bestValue.hidden = false;
+          }
+        } catch (_) {
+          if (generation === menuGeneration && !scoreMenu.hidden) bestName.textContent = "Récord online no disponible";
+        }
+      }
+      window.invadersSetScoreMenu = (visible, x, y) => {
+        const showing = visible && scoreMenu.hidden;
+        if (!visible && !scoreMenu.hidden) menuGeneration++;
+        scoreMenu.hidden = !visible;
+        scoreMenu.style.left = (x * 100) + "%";
+        scoreMenu.style.top = (y * 100) + "%";
+        if (showing) refreshMenu();
+      };
+      function finish(returnToMenu) {
+        promptGeneration++;
+        overlay.hidden = true;
+        canvas.removeAttribute("inert");
+        fullscreen.removeAttribute("inert");
+        window.invadersScoreComplete?.(returnToMenu);
+        (returnToMenu && !play.hidden ? play : canvas).focus({preventScroll:true});
+      }
+      async function checkFinal() {
+        const generation = ++promptGeneration;
+        form.hidden = retry.hidden = back.hidden = home.hidden = true;
+        save.disabled = input.disabled = home.disabled = false;
+        input.setCustomValidity("");
+        title.textContent = "CONSULTANDO RÉCORD";
+        message("Consultando…", true);
+        title.focus({preventScroll:true});
+        try {
+          const best = await fetchBest();
+          if (generation !== promptGeneration) return;
+          if (finalPoints <= (best?.score ?? 0)) { finish(false); return; }
+          title.textContent = "NEW HIGH SCORE";
+          form.hidden = home.hidden = false;
+          message("¡Felicitaciones! Tu apodo y puntaje serán públicos.");
+          // Keep the touch keyboard closed until the player taps the input.
+          if (navigator.maxTouchPoints === 0) input.focus({preventScroll:true});
+        } catch (_) {
+          if (generation !== promptGeneration) return;
+          title.textContent = "RÉCORD SIN VERIFICAR";
+          message("No se pudo consultar el récord online. Tu puntaje sigue acá.");
+          retry.hidden = back.hidden = home.hidden = false;
+          retry.focus({preventScroll:true});
+        }
+      }
+      window.invadersCheckScore = score => {
+        if (!validScore(score)) { window.invadersScoreComplete?.(false); return; }
+        finalPoints = score;
+        points.textContent = formatScore(score);
+        input.value = "";
+        overlay.hidden = false;
+        canvas.setAttribute("inert", "");
+        fullscreen.setAttribute("inert", "");
+        checkFinal();
+      };
+      retry.addEventListener("click", checkFinal);
+      back.addEventListener("click", () => finish(false));
+      home.addEventListener("click", () => finish(true));
+      window.invadersScoreInput = action => {
+        if (overlay.hidden) return;
+        if (action === "back") {
+          if (!home.hidden && !home.disabled) home.click();
+          return;
+        }
+        const buttons = [save, retry, back, home].filter(el => !el.disabled && el.getClientRects().length > 0);
+        const i = buttons.indexOf(document.activeElement);
+        if (action === "confirm") {
+          if (i >= 0) buttons[i].click();
+          else buttons[0]?.focus();
+        } else if (buttons.length) {
+          buttons[i < 0 ? 0 : (i + (action === "down" ? 1 : -1) + buttons.length) % buttons.length].focus();
+        }
+      };
+      input.addEventListener("input", () => input.setCustomValidity(""));
+      form.addEventListener("submit", async event => {
+        event.preventDefault();
+        if (overlay.hidden || form.hidden || save.disabled) return;
+        const name = input.value.trim().replace(/\s+/g, " ");
+        if (!validName(name)) {
+          input.setCustomValidity("Usá hasta 16 letras, números, espacios, puntos, guiones o guiones bajos.");
+          input.reportValidity();
+          return;
+        }
+        const generation = promptGeneration;
+        save.disabled = input.disabled = home.disabled = true;
+        message("Guardando…", true);
+        try {
+          const result = await requestScore({method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({name, score:finalPoints})});
+          if (!result?.ok) throw Error("No se publicó");
+          if (generation !== promptGeneration) return;
+          const saved = result.updated || (result.record?.name === name && result.record?.score === finalPoints);
+          message(saved ? "Guardado OK" : "Ya hay un récord igual o más alto.", false, saved);
+          setTimeout(() => { if (generation === promptGeneration) finish(true); }, 900);
+        } catch (_) {
+          if (generation !== promptGeneration) return;
+          message("No se pudo publicar el récord. Podés reintentar.");
+          save.disabled = input.disabled = home.disabled = false;
+          input.focus({preventScroll:true});
+        }
+      });
+      overlay.addEventListener("keydown", event => {
+        if (event.key !== "Tab") return;
+        const items = [...overlay.querySelectorAll("input,button")].filter(el => !el.disabled && el.getClientRects().length > 0);
+        if (!items.length) { event.preventDefault(); return; }
+        const index = items.indexOf(document.activeElement);
+        if (index < 0 || (event.shiftKey ? index === 0 : index === items.length - 1)) {
+          event.preventDefault();
+          items[event.shiftKey ? items.length - 1 : 0].focus();
+        }
+      });
+    }
 
     const cityPrivacy = document.querySelector("#city-privacy");
     const cityEnabled = document.querySelector("#city-enabled");

@@ -59,7 +59,7 @@ class ScoreDisplay:
 					draw_circle(at, pitch * 0.37, Color("#ffc45a") if lit else Color("#47291b"), true, -1.0, true)
 
 
-enum View { COVER, LIVE, PAUSED, RESULT, STAGE_CLEAR, CREDITS, LEVELS, EDITOR }
+enum View { COVER, LIVE, PAUSED, RESULT, STAGE_CLEAR, CREDITS, LEVELS, EDITOR, SCORE_CHECK }
 var view := View.COVER
 var stage_clear_delay := 0.0
 var ending_elapsed := 0.0
@@ -121,6 +121,7 @@ var levels_callback: JavaScriptObject
 var editor_callback: JavaScriptObject
 var fullscreen_exit_callback: JavaScriptObject
 var credits_place_callback: JavaScriptObject
+var score_complete_callback: JavaScriptObject
 
 
 func _ready() -> void:
@@ -362,7 +363,7 @@ func _layout() -> void:
 	var menu_height := play_height + levels_height + (editor_height + 20.0 if editor_access else 12.0)
 	var hint_height := 42.0
 	var footer_y := y - (28.0 if compact else 42.0)
-	var last_hint_y := footer_y - hint_height - 9.0
+	var last_hint_y := footer_y - hint_height - 9.0 - (46.0 if _online_score() else 0.0)
 	var menu_y := minf(y * 0.70, last_hint_y - menu_height - 10.0)
 	_place(play, Rect2(center - 150.0, menu_y, 300.0, play_height))
 	_place(levels_menu, Rect2(center - 150.0, menu_y + play_height + (10.0 if editor_access else 12.0), 300.0, levels_height))
@@ -518,7 +519,7 @@ func _layout_phone_cover(area: Rect2, portrait: bool) -> void:
 	var button_w := minf(500.0 if portrait else 430.0, width * 0.88)
 	var button_h := (108.0 if portrait else 65.0) if editor_access else (120.0 if portrait else 75.0)
 	var menu_reserve := 3.0 * button_h + 91.0 if editor_access else 2.0 * button_h + 86.0
-	var menu_y := minf(preferred_menu_y, footer.position.y - menu_reserve)
+	var menu_y := minf(preferred_menu_y, footer.position.y - menu_reserve - ((74.0 if portrait else 48.0) if _online_score() else 0.0))
 	var title_px := 100 if portrait else mini(80, roundi(width * 0.14))
 	var sub_px := 32 if portrait else mini(29, roundi(width * 0.052))
 	title.add_theme_font_size_override("font_size", title_px)
@@ -719,7 +720,7 @@ func _update_hud() -> void:
 
 
 func _sync_music() -> void:
-	audio.sync_music(view in [View.COVER, View.LIVE, View.STAGE_CLEAR, View.RESULT, View.CREDITS, View.LEVELS],
+	audio.sync_music(view in [View.COVER, View.LIVE, View.STAGE_CLEAR, View.RESULT, View.CREDITS, View.LEVELS, View.SCORE_CHECK],
 		view == View.PAUSED, mobile_web)
 	audio.sync_beam(view == View.LIVE, view == View.PAUSED)
 	if audio.sound_on and view == View.LIVE:
@@ -796,6 +797,27 @@ func _result() -> void:
 		next.text = "Ir al nivel %d" % (level.stage + 1)
 		_show(View.STAGE_CLEAR)
 		return
+	if _online_score() and level.score > 0 and level.score <= 999990:
+		_show(View.SCORE_CHECK)
+		web.invadersCheckScore(level.score)
+		return
+	_finish_campaign(won)
+
+
+func _online_score() -> bool:
+	return web != null and not editor_access and web.invadersCheckScore != null
+
+
+func _score_completed(arguments: Array) -> void:
+	if view != View.SCORE_CHECK:
+		return
+	if not arguments.is_empty() and bool(arguments[0]):
+		_show(View.COVER)
+		return
+	_finish_campaign(level.phase == Level.Phase.WON)
+
+
+func _finish_campaign(won: bool) -> void:
 	if won:
 		_begin_credits()
 		return
@@ -931,6 +953,9 @@ func _pad_navigate(direction: int) -> void:
 			_move_level_focus(direction)
 		View.PAUSED:
 			(next if get_viewport().gui_get_focus_owner() == pause_return else pause_return).grab_focus()
+		View.SCORE_CHECK:
+			if _online_score() and web.invadersScoreInput != null:
+				web.invadersScoreInput("down" if direction > 0 else "up")
 
 
 func _pad_confirm() -> void:
@@ -957,6 +982,9 @@ func _pad_confirm() -> void:
 				_continue_or_restart()
 		View.RESULT, View.STAGE_CLEAR:
 			_continue_or_restart()
+		View.SCORE_CHECK:
+			if _online_score() and web.invadersScoreInput != null:
+				web.invadersScoreInput("confirm")
 		View.LIVE:
 			if level.phase == Level.Phase.PLAYING:
 				pad_fire = true
@@ -974,6 +1002,9 @@ func _pad_back() -> void:
 			_toggle_pause()
 		View.RESULT:
 			_continue_or_restart()
+		View.SCORE_CHECK:
+			if _online_score() and web.invadersScoreInput != null:
+				web.invadersScoreInput("back")
 
 
 func _handle_gamepad(event: InputEvent) -> void:
@@ -1198,6 +1229,8 @@ func _register_web() -> void:
 	web.invadersFullscreenExit = fullscreen_exit_callback
 	credits_place_callback = JavaScriptBridge.create_callback(_city_from_web)
 	web.invadersCreditsPlace = credits_place_callback
+	score_complete_callback = JavaScriptBridge.create_callback(_score_completed)
+	web.invadersScoreComplete = score_complete_callback
 	if web.invadersIsMobileTouch != null:
 		mobile_web = bool(web.invadersIsMobileTouch())
 
@@ -1231,6 +1264,9 @@ func _sync_web_play() -> void:
 		var bounds := levels_menu.get_global_rect()
 		web.invadersSetLevelsBounds(view == View.COVER, bounds.position.x / size.x, bounds.position.y / size.y,
 			bounds.size.x / size.x, bounds.size.y / size.y)
+	if _online_score() and web.invadersSetScoreMenu != null:
+		var hint := hints.get_global_rect()
+		web.invadersSetScoreMenu(view == View.COVER, box.get_center().x / size.x, hint.end.y / size.y)
 
 
 func _build_text() -> String:
