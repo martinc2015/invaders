@@ -363,7 +363,7 @@ func _layout() -> void:
 	var menu_height := play_height + levels_height + (editor_height + 20.0 if editor_access else 12.0)
 	var hint_height := 42.0
 	var footer_y := y - (28.0 if compact else 42.0)
-	var last_hint_y := footer_y - hint_height - 9.0 - (46.0 if _online_score() else 0.0)
+	var last_hint_y := footer_y - hint_height - 9.0 - _score_menu_reserve(46.0)
 	var menu_y := minf(y * 0.70, last_hint_y - menu_height - 10.0)
 	_place(play, Rect2(center - 150.0, menu_y, 300.0, play_height))
 	_place(levels_menu, Rect2(center - 150.0, menu_y + play_height + (10.0 if editor_access else 12.0), 300.0, levels_height))
@@ -519,7 +519,7 @@ func _layout_phone_cover(area: Rect2, portrait: bool) -> void:
 	var button_w := minf(500.0 if portrait else 430.0, width * 0.88)
 	var button_h := (108.0 if portrait else 65.0) if editor_access else (120.0 if portrait else 75.0)
 	var menu_reserve := 3.0 * button_h + 91.0 if editor_access else 2.0 * button_h + 86.0
-	var menu_y := minf(preferred_menu_y, footer.position.y - menu_reserve - ((74.0 if portrait else 48.0) if _online_score() else 0.0))
+	var menu_y := minf(preferred_menu_y, footer.position.y - menu_reserve - _score_menu_reserve(74.0 if portrait else 48.0))
 	var title_px := 100 if portrait else mini(80, roundi(width * 0.14))
 	var sub_px := 32 if portrait else mini(29, roundi(width * 0.052))
 	title.add_theme_font_size_override("font_size", title_px)
@@ -806,6 +806,14 @@ func _result() -> void:
 
 func _online_score() -> bool:
 	return web != null and not editor_access and web.invadersCheckScore != null
+
+
+func _score_menu_reserve(fallback: float) -> float:
+	if not _online_score():
+		return 0.0
+	if web.invadersScoreMenuReserve != null:
+		return size.y * clampf(float(web.invadersScoreMenuReserve()), 0.0, 0.35)
+	return fallback
 
 
 func _score_completed(arguments: Array) -> void:
