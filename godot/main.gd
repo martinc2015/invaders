@@ -148,7 +148,7 @@ func _ready() -> void:
 	title.add_theme_constant_override("shadow_offset_x", 3)
 	title.add_theme_constant_override("shadow_offset_y", 5)
 	subtitle = _label("Derribá la flota. Defendé la órbita.", 30, MINT)
-	hints = _label("Flechas o A/D  ·  Disparo: Espacio, Enter, 0 o . numérico  ·  Esc: pausa", 25, MUTED)
+	hints = _label("Flechas o A/D  ·  Disparo: Espacio, Enter, 0 o . numérico  ·  Esc: pausa", 19, MUTED)
 	footer = _label("Versión local", 18, MUTED)
 	hud = HBoxContainer.new()
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -361,7 +361,7 @@ func _layout() -> void:
 	var levels_height := 54.0 if compact else 62.0
 	var editor_height := 49.0 if compact else 56.0
 	var menu_height := play_height + levels_height + (editor_height + 20.0 if editor_access else 12.0)
-	var hint_height := 42.0
+	var hint_height := 34.0
 	var footer_y := y - (28.0 if compact else 42.0)
 	var last_hint_y := footer_y - hint_height - 9.0 - _score_menu_reserve(46.0)
 	var menu_y := minf(y * 0.70, last_hint_y - menu_height - 10.0)
@@ -524,7 +524,7 @@ func _layout_phone_cover(area: Rect2, portrait: bool) -> void:
 	var sub_px := 32 if portrait else mini(29, roundi(width * 0.052))
 	title.add_theme_font_size_override("font_size", title_px)
 	subtitle.add_theme_font_size_override("font_size", sub_px)
-	hints.add_theme_font_size_override("font_size", 26 if portrait else 20)
+	hints.add_theme_font_size_override("font_size", 22 if portrait else 16)
 	play.add_theme_font_size_override("font_size", 48 if portrait else 38)
 	levels_menu.add_theme_font_size_override("font_size", 43 if portrait else 32)
 	editor_menu.add_theme_font_size_override("font_size", 41 if portrait else 30)
@@ -535,7 +535,7 @@ func _layout_phone_cover(area: Rect2, portrait: bool) -> void:
 	_place(play, Rect2(center - button_w * 0.5, menu_y, button_w, button_h))
 	_place(levels_menu, Rect2(center - button_w * 0.5, menu_y + button_h + 13.0, button_w, button_h))
 	_place(editor_menu, Rect2(center - button_w * 0.5, menu_y + 2.0 * (button_h + 13.0), button_w, button_h))
-	_place(hints, Rect2(center - width * 0.5, menu_y + (button_h * 3.0 + 32.0 if editor_access else button_h * 2.0 + 24.0), width, 54.0))
+	_place(hints, Rect2(center - width * 0.5, menu_y + (button_h * 3.0 + 32.0 if editor_access else button_h * 2.0 + 24.0), width, 46.0))
 
 
 func _layout_phone_levels(area: Rect2, portrait: bool) -> void:
