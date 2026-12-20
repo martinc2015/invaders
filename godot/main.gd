@@ -892,9 +892,15 @@ func _hold_mouse(action: String, active: bool) -> void:
 		held_mouse.erase(action)
 
 
-func _clear_input() -> void:
+func _clear_input(keep_mobile_direction := false) -> void:
 	held_keys.clear()
-	held_touch.clear()
+	if keep_mobile_direction and mobile_web:
+		# A real finger can stay down through the respawn animation.
+		for index in held_touch.keys():
+			if held_touch[index] != "left" and held_touch[index] != "right":
+				held_touch.erase(index)
+	else:
+		held_touch.clear()
 	held_mouse.clear()
 	pad_move = 0
 	pad_left = false
@@ -905,12 +911,12 @@ func _clear_input() -> void:
 
 
 func _on_player_hit() -> void:
-	_clear_input()
+	_clear_input(true)
 	audio.explosion()
 
 
 func _on_ship_captured() -> void:
-	_clear_input()
+	_clear_input(true)
 	audio.capture_sound()
 
 
@@ -1201,25 +1207,26 @@ func _touch(event: InputEventScreenTouch) -> void:
 		if event.canceled:
 			mobile_nudge_time = 0.0
 		get_viewport().set_input_as_handled()
-	elif view == View.LIVE and level.phase == Level.Phase.PLAYING and event.pressed:
-		for action in touch_buttons:
-			var button: Button = touch_buttons[action]
-			if button.visible and button.get_global_rect().has_point(event.position):
-				held_touch[event.index] = action
-				if action == "fire":
-					level.fire()
-				get_viewport().set_input_as_handled()
-				return
-		if mobile_web and not event.canceled:
+	elif view == View.LIVE and event.pressed and not event.canceled:
+		if level.phase == Level.Phase.PLAYING:
+			for action in touch_buttons:
+				var button: Button = touch_buttons[action]
+				if button.visible and button.get_global_rect().has_point(event.position):
+					held_touch[event.index] = action
+					if action == "fire":
+						level.fire()
+					get_viewport().set_input_as_handled()
+					return
+		if mobile_web and (level.phase == Level.Phase.PLAYING or level.phase == Level.Phase.RESPAWNING):
 			if (pause.visible and pause.get_global_rect().has_point(event.position)) or (mute.visible and mute.get_global_rect().has_point(event.position)):
 				return
 			var side := _mobile_direction(event.position.x)
-			# Only a standalone tap gets a nudge. When fingers overlap the
-			# remaining held direction takes over, with no queued movement.
-			mobile_nudge_time = MOBILE_TAP_TIME if held_touch.is_empty() else 0.0
+			# A tap during respawn never queues a nudge; only still-held touches resume.
+			mobile_nudge_time = MOBILE_TAP_TIME if level.phase == Level.Phase.PLAYING and held_touch.is_empty() else 0.0
 			held_touch[event.index] = side
 			mobile_nudge = 1.0 if side == "right" else -1.0
 			get_viewport().set_input_as_handled()
+
 
 func _mobile_direction(x: float) -> String:
 	return "right" if x >= size.x * 0.5 else "left"

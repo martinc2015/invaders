@@ -1135,6 +1135,54 @@ func _check_overlapping_mobile_touches(game: Control) -> void:
 			_check(is_equal_approx(stopped_x, game.level.ship.position.x), "soltar ambos dedos no deja movimiento pendiente")
 
 
+func _check_mobile_touch_respawn(game: Control) -> void:
+	const DT := 1.0 / 60.0
+	for scenario in ["mantener", "deslizar", "soltar", "cancelar", "nuevo"]:
+		game._start(7)
+		var wave: Level = game.level
+		wave.bomb_delay = 90.0
+		var touch := InputEventScreenTouch.new()
+		touch.index = 4
+		touch.position = Vector2(game.size.x * 0.8, game.size.y * 0.55)
+		touch.pressed = true
+		if scenario != "nuevo":
+			game._input(touch)
+		# Exercise the same signal and respawn path as a hit or an abduction.
+		wave._begin_ship_loss(scenario == "deslizar")
+		var before: float = wave.ship.position.x
+		for frame in 12:
+			game._physics_process(DT)
+		_check(is_equal_approx(wave.ship.position.x, before) and wave.lasers.is_empty(),
+			"durante la animación de respawn no se mueve ni dispara: " + scenario)
+		var direction := 1.0
+		match scenario:
+			"deslizar":
+				var drag := InputEventScreenDrag.new()
+				drag.index = touch.index
+				drag.position = Vector2(game.size.x * 0.2, touch.position.y)
+				game._input(drag)
+				direction = -1.0
+			"soltar", "cancelar":
+				touch.pressed = false
+				touch.canceled = scenario == "cancelar"
+				game._input(touch)
+				direction = 0.0
+			"nuevo":
+				game._input(touch)
+		for frame in 90:
+			if wave.phase != Level.Phase.RESPAWNING:
+				break
+			game._physics_process(DT)
+		var x := wave.ship.position.x
+		game._physics_process(DT)
+		var change := wave.ship.position.x - x
+		_check(wave.phase == Level.Phase.PLAYING and (change * direction > 0.0 if direction != 0.0 else is_zero_approx(change)),
+			"respawn móvil respeta el estado real del dedo: " + scenario)
+	game._toggle_pause()
+	_check(game.held_touch.is_empty(), "pausa limpia el toque conservado por el respawn")
+	game._start()
+
+
 func _check_mobile(game: Control) -> void:
 	var desktop_music: float = game.audio.music.volume_db
 	var effect_levels := Vector3(game.audio.laser.volume_db, game.audio.blast.volume_db, game.audio.coin.volume_db)
@@ -1142,6 +1190,7 @@ func _check_mobile(game: Control) -> void:
 	game._start()
 	_check_phone_layout(game)
 	_check_overlapping_mobile_touches(game)
+	_check_mobile_touch_respawn(game)
 	game._begin_credits()
 	_check(game.credit_lines[0].get_theme_font_size("font_size") == 61
 		and game.credit_lines[6].get_theme_font_size("font_size") == 49, "los créditos en celular crecen 25%")
