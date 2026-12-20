@@ -56,10 +56,10 @@
       clip-path: inset(50%); white-space: nowrap; }
     #rank-points { color: #ffcf79; font: 800 1.2em/1 ui-monospace, monospace; font-variant-numeric: tabular-nums; }
     @media (orientation: landscape) and (max-height: 560px) {
-      #high-score-menu { max-width: 45%; gap: 6px; padding: 5px 7px; }
+      #high-score-menu { max-width: 49%; gap: 6px; padding: 5px 7px; }
       #high-score-menu strong { font-size: clamp(11px, 1.8vw, 16px); }
       #high-score-value { width: clamp(83px, 13vw, 120px); }
-      #high-score-name[data-record] { font-size: 13px; }
+      #high-score-name[data-record] { font-size: 12px; }
     }
     #rank-overlay { position: absolute; z-index: 5; inset: 0; display: grid; place-items: center; padding: max(8px, 2vmin);
       background: #070917cc; color: #f5f4ff; font: 16px/1.35 system-ui, sans-serif; overflow: auto; overscroll-behavior: contain; }
@@ -120,7 +120,7 @@
         <p>Puntaje final <output id="rank-points"></output></p>
         <form id="rank-form" hidden>
           <label for="rank-name">Tu apodo</label>
-          <input id="rank-name" maxlength="16" autocomplete="off" required>
+          <input id="rank-name" maxlength="8" autocomplete="off" required>
           <button id="rank-save" type="submit">OK</button>
         </form>
         <p id="rank-message" role="status"><span id="rank-spinner" aria-hidden="true" hidden></span><span id="rank-status"></span></p>
@@ -245,7 +245,8 @@
       }
       const landscapeScore = matchMedia("(orientation: landscape) and (max-height: 560px)");
       window.invadersScoreMenuReserve = () => (landscapeScore.matches ? 45 : 56) / Math.max(stage.clientHeight, 1);
-      const validName = name => typeof name === "string" && /^[\p{L}\p{N} _.-]{1,16}$/u.test(name);
+      // Older records remain valid even if their names exceed the current entry limit.
+      const validStoredName = name => typeof name === "string" && /^[\p{L}\p{N} _.-]{1,16}$/u.test(name);
       const validScore = n => Number.isSafeInteger(n) && n > 0 && n <= MAX_SCORE && n % 10 === 0;
       const message = (text, loading = false, success = false) => {
         statusText.textContent = text;
@@ -266,7 +267,7 @@
       async function fetchBest() {
         const best = await requestScore();
         if (best?.name === "" && best.score === 0) return null;
-        if (!validName(best?.name) || !validScore(best.score)) throw Error("Récord no válido");
+        if (!validStoredName(best?.name) || !validScore(best.score)) throw Error("Récord no válido");
         return best;
       }
       async function refreshMenu() {
@@ -363,8 +364,8 @@
         event.preventDefault();
         if (overlay.hidden || form.hidden || save.disabled) return;
         const name = input.value.trim().replace(/\s+/g, " ");
-        if (!validName(name)) {
-          input.setCustomValidity("Usá hasta 16 letras, números, espacios, puntos, guiones o guiones bajos.");
+        if (!validStoredName(name) || name.length > input.maxLength) {
+          input.setCustomValidity(`Usá hasta ${input.maxLength} caracteres: letras, números, espacios, puntos, guiones o guiones bajos.`);
           input.reportValidity();
           return;
         }

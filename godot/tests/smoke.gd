@@ -339,7 +339,7 @@ func _check_mobile_descent() -> void:
 			wave.fleet[0].rect.position.x = 22.0
 			var original: float = wave.fleet[0].rect.position.y
 			wave._move_fleet(1.0 / 60.0)
-			var expected: int = [19, 19, 17 if mobile else 19, 19, 16, 15, 10 if mobile else 13][stage - 1]
+			var expected: int = [19, 19, 17 if mobile else 19, 19, 16, 13 if mobile else 15, 10 if mobile else 13][stage - 1]
 			_check(wave.direction == 1 and wave.fleet[0].rect.position.y == original + expected,
 				"descenso esperado en nivel %s (%s)" % [stage, "celu" if mobile else "escritorio"])
 

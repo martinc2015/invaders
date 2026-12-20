@@ -312,7 +312,7 @@ func _move_fleet(delta: float) -> void:
 		5:
 			descent = 16
 		6:
-			descent = 15
+			descent = 13 if touch_mode else 15
 		7:
 			descent = 10 if touch_mode else 13
 	var shift := Vector2(0, descent) if bounce else Vector2(stride, 0)
